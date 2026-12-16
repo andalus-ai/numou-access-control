@@ -6,7 +6,7 @@ It is designed for standalone deployments, modular monoliths and distributed app
 
 ## Status
 
-**Milestone:** M1.1 — ecosystem principal and authorization boundary.  
+**Milestone:** M1.2 — public contract and group ownership audit.  
 **Implementation status:** Architecture and ownership baseline only. Domain runtime, production hardware integration and access-decision execution are not yet claimed.
 
 ## Ownership
@@ -31,6 +31,7 @@ This repository owns physical access decisions. It must not create a second pers
 - [Security and privacy baseline](docs/security/SECURITY-AND-PRIVACY.md)
 - [M0 acceptance criteria](docs/roadmap/M0-REPOSITORY-FOUNDATION.md)
 - [M1.1 — Ecosystem principal and authorization boundary](docs/roadmap/M1.1-ECOSYSTEM-PRINCIPAL-AND-AUTHORIZATION.md)
+- [M1.2 — Public contract and group ownership audit](docs/roadmap/M1.2-PUBLIC-CONTRACT-AND-GROUP-OWNERSHIP-AUDIT.md)
 - [ADR-0001: Physical access control ownership](docs/decisions/ADR-0001-physical-access-control-ownership.md)
 
 ## Core principles
