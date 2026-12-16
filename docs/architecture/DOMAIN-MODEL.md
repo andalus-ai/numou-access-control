@@ -38,6 +38,19 @@ A credential lifecycle should model at least provisioned, active, suspended, rev
 
 Multi-factor requirements belong to policy and verification orchestration, not to a universal credential enum.
 
+
+## Credential registration and lifecycle
+
+A credential is a tenant-owned registration associated with one canonical subject through `AccessSubjectRef`. The reference may identify a person or organization, but Identity remains the source of truth. Credential type (physical card, mobile, QR, PIN, biometric assertion or external) is independent of the reader or presentation device that accepts it.
+
+Credential verification material is represented only by an opaque `CredentialMaterialRef` pointing to a protected provider/vault record. The domain must not persist raw card identifiers where they act as authenticators, PINs, biometric samples/templates, private keys, bearer tokens or other replayable secrets. Provider adapters own secure enrollment and verification.
+
+A credential has a required valid-from instant and optional expiry. All temporal decisions receive an explicit instant from the application; domain entities never read the system clock. Only an active credential within its validity interval is usable. Provisioned and suspended credentials may be activated only within that interval. Revoked, expired and replaced credentials are terminal.
+
+Replacement is an explicit one-way transition that records the replacement credential identifier. The application must provision and verify the replacement before transitioning the old credential; the entity does not claim that external provisioning succeeded. Tenant/subject consistency, uniqueness, issuer scoping, anti-cloning controls and authorization are enforced by application and persistence boundaries.
+
+The credential itself is not an access assignment. Facility/space/access-point scope, schedule, sponsor, purpose, approval and assignment revocation belong to the subsequent assignment capability. A credential may be presented at multiple compatible readers, subject to policy and assignment checks.
+
 ## Access assignment
 
 An assignment links a subject reference to one or more credentials and a permitted scope, optionally constrained by schedule, purpose, sponsor, validity interval and approval state.
