@@ -11,8 +11,14 @@ public final class AccessPolicyEvaluator {
         Objects.requireNonNull(policy, "Policy must not be null");
         Objects.requireNonNull(input, "Evaluation input must not be null");
 
-        if (!input.contextFresh()) return decision(policy, input, AccessDecisionOutcome.INDETERMINATE,
-            AccessDecisionReasonCode.STALE_CONTEXT);
+        if (input.contextFreshness() == EvaluationContextFreshness.STALE) {
+            return decision(policy, input, AccessDecisionOutcome.INDETERMINATE,
+                AccessDecisionReasonCode.STALE_CONTEXT);
+        }
+        if (input.contextFreshness() == EvaluationContextFreshness.UNKNOWN) {
+            return decision(policy, input, AccessDecisionOutcome.INDETERMINATE,
+                AccessDecisionReasonCode.CONTEXT_FRESHNESS_UNKNOWN);
+        }
         if (input.assignment() == null || input.credential() == null || input.accessPoint() == null
                 || input.requestedDirection() == null) {
             return decision(policy, input, AccessDecisionOutcome.INDETERMINATE,
@@ -48,7 +54,11 @@ public final class AccessPolicyEvaluator {
             return decision(policy, input, AccessDecisionOutcome.DENIED,
                 AccessDecisionReasonCode.ASSIGNMENT_NOT_EFFECTIVE);
         }
-        if (!input.assignmentScopeMatchesAccessPoint()) {
+        if (input.scopeResolution() == AssignmentScopeResolution.UNRESOLVED) {
+            return decision(policy, input, AccessDecisionOutcome.INDETERMINATE,
+                AccessDecisionReasonCode.SCOPE_RESOLUTION_UNAVAILABLE);
+        }
+        if (input.scopeResolution() == AssignmentScopeResolution.MISMATCH) {
             return decision(policy, input, AccessDecisionOutcome.DENIED,
                 AccessDecisionReasonCode.ASSIGNMENT_SCOPE_NOT_MATCHED);
         }
