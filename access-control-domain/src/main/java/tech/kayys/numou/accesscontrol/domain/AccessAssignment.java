@@ -36,25 +36,6 @@ public final class AccessAssignment {
         this.status = Objects.requireNonNull(status, "Assignment status must not be null");
     }
 
-    public static AccessAssignment provisioned(AccessAssignmentId id, Credential credential,
-                                                AccessScope scope, Instant validFrom, Instant expiresAt) {
-        Objects.requireNonNull(credential, "Credential must not be null");
-        if (!credential.tenantId().equals(scopeTenantPlaceholder(credential, scope))) {
-            throw new IllegalArgumentException("Credential and assignment scope tenant mismatch");
-        }
-        if (credential.status() == CredentialStatus.REVOKED || credential.status() == CredentialStatus.EXPIRED
-                || credential.status() == CredentialStatus.REPLACED) {
-            throw new IllegalArgumentException("A terminal credential cannot receive a new assignment");
-        }
-        if (validFrom.isBefore(credential.validFrom())
-                || (credential.expiresAt() != null
-                    && (expiresAt == null || expiresAt.isAfter(credential.expiresAt())))) {
-            throw new IllegalArgumentException("Assignment validity must fit within credential validity");
-        }
-        return new AccessAssignment(id, credential.tenantId(), credential.id(), credential.subject(),
-            scope, validFrom, expiresAt, AccessAssignmentStatus.PROVISIONED);
-    }
-
     /**
      * Tenant is checked by the application boundary against the authoritative
      * facility record. This overload requires the tenant explicitly to avoid
@@ -81,10 +62,6 @@ public final class AccessAssignment {
         }
         return new AccessAssignment(id, tenantId, credential.id(), credential.subject(),
             scope, validFrom, expiresAt, AccessAssignmentStatus.PROVISIONED);
-    }
-
-    private static TenantId scopeTenantPlaceholder(Credential credential, AccessScope scope) {
-        throw new IllegalArgumentException("Use provisioned(id, tenantId, credential, scope, validFrom, expiresAt); facility tenant must be verified by the application boundary");
     }
 
     public static AccessAssignment provisioned(TenantId tenantId, Credential credential,
