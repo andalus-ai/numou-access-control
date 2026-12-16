@@ -28,6 +28,10 @@ These instructions apply to human contributors and AI coding agents.
 - Treat credential presentation, identity resolution, policy evaluation, decision delivery and physical actuation as distinct steps.
 - Never log raw card secrets, PINs, biometric samples/templates, private keys, access tokens or other authenticators.
 - Prefer opaque credential references and verification assertions over collecting biometric templates centrally.
+- MFA assertions must be validated by trusted provider adapters before becoming domain evidence; never bind trusted-evidence factories to untrusted API input.
+- Bind verification evidence to one tenant, canonical subject and access-attempt identifier; enforce assertion uniqueness/one-time consumption transactionally in persistence.
+- Never treat a domain-level assertion ID check as durable replay prevention; concurrent/repeated requests require an atomic inbox/consumption store.
+- Keep factor categories (possession/knowledge/inherence) distinct from credential and verification modalities. Do not store PINs, raw card authenticators, biometric samples/templates, OTPs or challenge responses.
 - Require tenant and facility scope on commands and queries; enforce authorization server-side.
 - Make credential issue, activation, suspension, revocation, replacement and expiry explicit lifecycle transitions.
 - Design idempotent commands, replay protection, clock-skew handling and revocation propagation.
