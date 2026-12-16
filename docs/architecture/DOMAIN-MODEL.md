@@ -57,6 +57,17 @@ An assignment links a subject reference to one or more credentials and a permitt
 
 Assignments must support revocation independently of the person's lifecycle. A single person may have several credentials, and one credential must not silently represent several subjects unless a specifically modeled shared-credential use case permits it with audit and risk controls.
 
+
+## Access assignments and physical scope
+
+An access assignment binds one registered credential (and therefore its canonical subject) to one explicit physical scope: an entire facility, a space within a facility, or a specific access point. The assignment copies the subject and credential identifiers from the authoritative credential; callers cannot silently assign a credential to another subject. Its tenant must be explicitly supplied and match the credential tenant.
+
+Scope factories validate active facility/access-point state and space membership using the supplied aggregate snapshot. These checks are useful domain guards, not a substitute for transactional application checks: commands must reload authoritative records under tenant scope and revalidate ownership, facility topology, lifecycle and caller authorization before persistence or activation.
+
+Assignment validity must be contained within credential validity. An assignment becomes active only when the same referenced credential is active and usable at the supplied instant. An effective assignment still does not itself grant access: policy evaluation must combine assignment, credential, access point, schedules, direction and other configured controls. Assignment revocation is independent of the credential lifecycle.
+
+Schedules, facility time zones, visitor sponsorship, purpose, approval, anti-passback and emergency overrides require explicit policy semantics and are not implied by this base assignment model.
+
 ## Policy and decision
 
 Policy inputs can include tenant, site, zone, room and access point; subject and credential status; access assignment and validity interval; time zone and schedule window; required factors and verification result; direction and anti-passback state when configured; escort, occupancy or capacity constraints when explicitly enabled; threat state, emergency mode and site-specific override rules; policy version and data freshness.
