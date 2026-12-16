@@ -23,7 +23,7 @@ public record LocalTimeWindow(LocalTime startInclusive, LocalTime endExclusive) 
     public boolean contains(LocalTime time) {
         Objects.requireNonNull(time, "Time must not be null");
         if (crossesMidnight()) {
-            return !time.isBefore(startInclusive) || time.isBefore(endExclusive);
+            return !time.isBefore(startInclusive);
         }
         return !time.isBefore(startInclusive) && time.isBefore(endExclusive);
     }
