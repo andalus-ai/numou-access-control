@@ -36,7 +36,7 @@ Credential categories are extensible and must not be conflated:
 
 A credential lifecycle should model at least provisioned, active, suspended, revoked, expired and replaced. Exact transitions, reason codes and reactivation rules must be explicit. Secret material is never exposed in ordinary API responses or logs.
 
-Multi-factor requirements belong to policy and verification orchestration, not to a universal credential enum.
+Multi-factor requirements belong to policy and verification orchestration, not to a universal credential enum. Factor categories (possession, knowledge, inherence) are separate from methods (card/fob, mobile, PIN, biometric verifier, one-time code).
 
 
 ## Credential registration and lifecycle
@@ -117,7 +117,7 @@ The initial domain evaluator handles one policy version against one trusted inpu
 
 The application boundary must resolve whether a facility-, space- or access-point-scoped assignment actually covers the requested access point using authoritative tenant-scoped topology. The resulting scope-match input is trusted application data, never a client assertion. A missing required input produces INDETERMINATE; stale context produces INDETERMINATE; known policy or authorization failures produce DENIED. Only a complete matching snapshot can produce GRANTED.
 
-This milestone intentionally evaluates a single policy. Multi-policy precedence/conflict handling, schedules and facility time zones, MFA verification assertions, anti-passback, emergency overrides, persistence and policy publication history require separate explicit designs. A grant is permission to request actuation, not proof of physical unlock or entry.
+This milestone intentionally evaluates a single policy. Multi-policy precedence/conflict handling, anti-passback, emergency overrides, persistence and policy publication history require separate explicit designs. A grant is permission to request actuation, not proof of physical unlock or entry.
 
 
 ## Facility-local schedules and time zones
@@ -152,3 +152,14 @@ Verification evidence is a sanitized provider assertion bound to tenant, canonic
 The evaluator rejects untrusted, replay-marked, duplicate-in-one-context, mismatched, future-dated and expired assertions. Missing evidence or unavailable verification infrastructure yields INDETERMINATE; explicit verification failure or a completed but unsatisfied factor expression yields DENIED. The evaluator is pure and cannot guarantee durable anti-replay: persistence/application orchestration must atomically consume assertion IDs (or provider nonces) and enforce uniqueness across concurrent requests, with tenant and attempt scope.
 
 The possession/knowledge/inherence taxonomy is intentionally separate from modality (card, mobile, PIN, biometric verifier, one-time code). A single factor may have multiple methods. Biometric evidence means a trusted verifier's assertion, not centrally stored biometric material.
+
+
+## Multi-factor requirements and trusted verification evidence
+
+A policy version may declare an OR-of-AND factor requirement. Each alternative is a complete set of factor categories, and any one complete set satisfies the requirement. For example, possession + knowledge OR possession + inherence. Legacy policy factories remain compatible and impose no additional factor requirement; MFA-required policies use explicit factories, including a scheduled variant.
+
+Verification evidence is an assertion from a trusted verifier, not a credential secret. It is bound to one tenant, canonical subject and access attempt, and contains issuer, opaque evidence reference, factor/method, result and issue/expiry instants. Provider adapters validate signature/authenticated channel, issuer trust, audience, challenge/nonce binding and result semantics before constructing trusted evidence. Do not bind trusted evidence directly from client payloads.
+
+The evaluator rejects untrusted, replay-marked, duplicate-in-context, mismatched, future-dated and expired evidence. Missing evidence or unavailable verification produces INDETERMINATE; an explicit failed verification or unsatisfied factor expression produces DENIED. Durable anti-replay is an application/persistence responsibility: assertion identifiers or provider nonces must be consumed atomically under tenant scope, including concurrent requests and retries. The domain evaluator alone cannot guarantee one-time use.
+
+No raw PIN, card authenticator, biometric sample/template, private key, OTP or reusable challenge response belongs in this domain. Biometric verification is represented only as a trusted verifier assertion.
