@@ -1,0 +1,76 @@
+package tech.kayys.numou.accesscontrol.domain;
+
+import org.junit.jupiter.api.Test;
+import tech.kayys.numou.foundation.domain.ref.PersonRef;
+import tech.kayys.numou.foundation.domain.tenant.TenantId;
+import java.time.Instant;
+import java.util.Set;
+import static org.junit.jupiter.api.Assertions.*;
+
+class AccessPolicyEvaluatorTest {
+    private static final Instant NOW = Instant.parse("2026-06-01T10:00:00Z");
+    private static final Instant END = Instant.parse("2027-01-01T00:00:00Z");
+    private final TenantId tenant = TenantId.generate();
+    private final AccessSubjectRef subject = AccessSubjectRef.person(PersonRef.generate());
+    private record Fixture(AccessPolicy policy, AccessEvaluationInput input) {}
+
+    private Fixture fixture() {
+        Facility facility = Facility.draft(tenant, "HQ")
+            .registerSpace(new Space(SpaceId.generate(), "Building", SpaceType.BUILDING, null)).activate();
+        AccessPoint point = AccessPoint.draft(facility.id(), facility.spaces().keySet().iterator().next(),
+            "Main entrance", AccessPointType.DOOR, AccessDirection.BIDIRECTIONAL,
+            ReleaseSafetyMode.SITE_ENGINEERED).activate();
+        Credential credential = Credential.provisioned(tenant, subject, CredentialType.PHYSICAL_CARD,
+            new CredentialMaterialRef("vault://opaque/card"), NOW.minusSeconds(60), END).activate(NOW);
+        AccessAssignment assignment = AccessAssignment.provisioned(tenant, credential,
+            AccessScope.accessPoint(point), NOW.minusSeconds(30), END).activate(credential, NOW);
+        AccessPolicy policy = AccessPolicy.active(tenant, point.id(), 3, NOW.minusSeconds(10), END,
+            Set.of(CredentialType.PHYSICAL_CARD), Set.of(AccessDirection.ENTRY), Set.of(subject));
+        AccessEvaluationInput input = new AccessEvaluationInput(tenant, NOW, assignment, credential,
+            point, AccessDirection.ENTRY, true, true);
+        return new Fixture(policy, input);
+    }
+
+    @Test void grantsOnlyWhenPolicyAndAllInputsMatchAndPreservesVersion() {
+        Fixture f = fixture();
+        AccessDecision decision = new AccessPolicyEvaluator().evaluate(f.policy(), f.input());
+        assertEquals(AccessDecisionOutcome.GRANTED, decision.outcome());
+        assertEquals(AccessDecisionReasonCode.POLICY_GRANTED, decision.reasonCode());
+        assertEquals(3, decision.policyVersion());
+        assertEquals(f.policy().id(), decision.policyId());
+        assertEquals(NOW, decision.evaluatedAt());
+    }
+
+    @Test void staleOrMissingContextNeverGrants() {
+        Fixture f = fixture();
+        AccessEvaluationInput stale = new AccessEvaluationInput(tenant, NOW, f.input().assignment(),
+            f.input().credential(), f.input().accessPoint(), AccessDirection.ENTRY, false, true);
+        assertEquals(AccessDecisionOutcome.INDETERMINATE,
+            new AccessPolicyEvaluator().evaluate(f.policy(), stale).outcome());
+        AccessEvaluationInput missing = new AccessEvaluationInput(tenant, NOW, null, null,
+            f.input().accessPoint(), AccessDirection.ENTRY, true, true);
+        assertEquals(AccessDecisionReasonCode.MISSING_CONTEXT,
+            new AccessPolicyEvaluator().evaluate(f.policy(), missing).reasonCode());
+    }
+
+    @Test void deniesScopeAndDirectionMismatch() {
+        Fixture f = fixture();
+        AccessEvaluationInput wrongScope = new AccessEvaluationInput(tenant, NOW, f.input().assignment(),
+            f.input().credential(), f.input().accessPoint(), AccessDirection.ENTRY, true, false);
+        assertEquals(AccessDecisionReasonCode.ASSIGNMENT_SCOPE_NOT_MATCHED,
+            new AccessPolicyEvaluator().evaluate(f.policy(), wrongScope).reasonCode());
+        AccessEvaluationInput wrongDirection = new AccessEvaluationInput(tenant, NOW, f.input().assignment(),
+            f.input().credential(), f.input().accessPoint(), AccessDirection.EXIT, true, true);
+        assertEquals(AccessDecisionReasonCode.DIRECTION_NOT_ALLOWED,
+            new AccessPolicyEvaluator().evaluate(f.policy(), wrongDirection).reasonCode());
+    }
+
+    @Test void rejectsInvalidPolicyConfigurationAndDisabledPolicy() {
+        Fixture f = fixture();
+        assertThrows(IllegalArgumentException.class, () -> AccessPolicy.active(tenant,
+            f.input().accessPoint().id(), 0, NOW, END, Set.of(CredentialType.PIN),
+            Set.of(AccessDirection.ENTRY), Set.of()));
+        AccessDecision disabled = new AccessPolicyEvaluator().evaluate(f.policy().disabled(), f.input());
+        assertEquals(AccessDecisionReasonCode.POLICY_DISABLED, disabled.reasonCode());
+    }
+}
