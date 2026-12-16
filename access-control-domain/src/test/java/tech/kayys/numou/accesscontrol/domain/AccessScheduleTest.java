@@ -29,7 +29,7 @@ class AccessScheduleTest {
         assertFalse(schedule.isAllowedAt(Instant.parse("2026-06-05T19:00:00Z"), jakarta));
     }
 
-    @Test void overnightWindowDoesNotLeakIntoMorningWithoutPreviousDayRule() {\n        AccessSchedule schedule = AccessSchedule.of(\n            Map.of(DayOfWeek.TUESDAY, List.of(new LocalTimeWindow(LocalTime.of(22, 0), LocalTime.of(2, 0)))),\n            Set.of());\n        assertFalse(schedule.isAllowedAt(Instant.parse("2026-06-02T01:00:00Z"), ZoneId.of("Asia/Jakarta")));\n    }\n\n    @Test void closedDateOverridesWeeklyAndOvernightWindows() {
+    @Test void overnightWindowDoesNotLeakIntoMorningWithoutPreviousDayRule() {\n        AccessSchedule schedule = AccessSchedule.of(\n            Map.of(DayOfWeek.TUESDAY, List.of(new LocalTimeWindow(LocalTime.of(22, 0), LocalTime.of(2, 0)))),\n            Set.of());\n        assertFalse(schedule.isAllowedAt(Instant.parse("2026-06-01T18:00:00Z"), ZoneId.of("Asia/Jakarta")));\n    }\n\n    @Test void closedDateOverridesWeeklyAndOvernightWindows() {
         LocalDate holiday = LocalDate.of(2026, 6, 8);
         AccessSchedule schedule = AccessSchedule.of(
             Map.of(DayOfWeek.SUNDAY, List.of(new LocalTimeWindow(LocalTime.of(22, 0), LocalTime.of(2, 0))),
