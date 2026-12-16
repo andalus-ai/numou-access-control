@@ -5,7 +5,6 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
@@ -41,14 +40,6 @@ public final class AccessSchedule {
     public static AccessSchedule of(Map<DayOfWeek, List<LocalTimeWindow>> weeklyWindows,
                                     Set<LocalDate> closedDates) {
         return new AccessSchedule(weeklyWindows, closedDates);
-    }
-
-    public static AccessSchedule always() {
-        EnumMap<DayOfWeek, List<LocalTimeWindow>> allDays = new EnumMap<>(DayOfWeek.class);
-        for (DayOfWeek day : DayOfWeek.values()) {
-            allDays.put(day, List.of(new LocalTimeWindow(LocalTime.MIDNIGHT, LocalTime.of(23, 59, 59, 999_999_999))));
-        }
-        return new AccessSchedule(allDays, Set.of());
     }
 
     public Map<DayOfWeek, List<LocalTimeWindow>> weeklyWindows() { return weeklyWindows; }
