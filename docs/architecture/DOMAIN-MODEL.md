@@ -8,6 +8,16 @@ A room is a space; a door is a physical boundary; an access point is a logical c
 
 The model must also support gates, turnstiles, elevators, parking barriers and other controlled boundaries without forcing them into a room-only abstraction.
 
+## Access point configuration and observation
+
+An access point is a tenant-scoped logical controlled boundary associated with a facility and one of its spaces. It has an explicit type (door, gate, turnstile, vehicle barrier or elevator reader), travel direction and administrative lifecycle (draft, active, suspended or retired). The application boundary must validate facility/space membership in the same tenant-scoped operation; the access-point entity does not duplicate or own facility topology.
+
+Release behavior classification is explicit site configuration (fail-safe, fail-secure, site-engineered or not applicable). No universal default is valid. This metadata is not a hardware command and does not replace qualified life-safety design or emergency-egress requirements.
+
+Administrative lifecycle is distinct from observed physical state. Door contact (open/closed/unknown), lock actuator (locked/unlocked/unknown) and operational condition (normal/held-open/forced-open/fault/unknown) are separate observations. Observations require source, timestamp and freshness handling when the telemetry model is introduced. They must never be inferred from an authorization grant or controller acknowledgement.
+
+Reader/controller associations are separate device relationships. One access point may have multiple readers; reader attachment, protocol behavior, actuation and telemetry are deliberately outside this domain entity.
+
 ## Principal and subject references
 
 An access subject is an external person, organization, service or other approved principal reference. The authoritative identity remains in its owning capability. A subject reference must be scoped by tenant and carry an explicit subject type and issuer/namespace where identifiers are not globally unique.
