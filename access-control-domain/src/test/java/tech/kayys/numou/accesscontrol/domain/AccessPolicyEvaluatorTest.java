@@ -27,7 +27,7 @@ class AccessPolicyEvaluatorTest {
         AccessPolicy policy = AccessPolicy.active(tenant, point.id(), 3, NOW.minusSeconds(10), END,
             Set.of(CredentialType.PHYSICAL_CARD), Set.of(AccessDirection.ENTRY), Set.of(subject));
         AccessEvaluationInput input = new AccessEvaluationInput(tenant, NOW, assignment, credential,
-            point, AccessDirection.ENTRY, true, true);
+            point, AccessDirection.ENTRY, EvaluationContextFreshness.FRESH, AssignmentScopeResolution.MATCH);
         return new Fixture(policy, input);
     }
 
@@ -41,32 +41,50 @@ class AccessPolicyEvaluatorTest {
         assertEquals(NOW, decision.evaluatedAt());
     }
 
-    @Test void staleOrMissingContextNeverGrants() {
+    @Test void staleUnknownOrMissingContextNeverGrants() {
         Fixture f = fixture();
         AccessEvaluationInput stale = new AccessEvaluationInput(tenant, NOW, f.input().assignment(),
-            f.input().credential(), f.input().accessPoint(), AccessDirection.ENTRY, false, true);
+            f.input().credential(), f.input().accessPoint(), AccessDirection.ENTRY,
+            EvaluationContextFreshness.STALE, AssignmentScopeResolution.MATCH);
+        assertEquals(AccessDecisionReasonCode.STALE_CONTEXT,
+            new AccessPolicyEvaluator().evaluate(f.policy(), stale).reasonCode());
+
+        AccessEvaluationInput unknown = new AccessEvaluationInput(tenant, NOW, f.input().assignment(),
+            f.input().credential(), f.input().accessPoint(), AccessDirection.ENTRY,
+            EvaluationContextFreshness.UNKNOWN, AssignmentScopeResolution.MATCH);
         assertEquals(AccessDecisionOutcome.INDETERMINATE,
-            new AccessPolicyEvaluator().evaluate(f.policy(), stale).outcome());
+            new AccessPolicyEvaluator().evaluate(f.policy(), unknown).outcome());
+
         AccessEvaluationInput missing = new AccessEvaluationInput(tenant, NOW, null, null,
-            f.input().accessPoint(), AccessDirection.ENTRY, true, true);
+            f.input().accessPoint(), AccessDirection.ENTRY, EvaluationContextFreshness.FRESH,
+            AssignmentScopeResolution.MATCH);
         assertEquals(AccessDecisionReasonCode.MISSING_CONTEXT,
             new AccessPolicyEvaluator().evaluate(f.policy(), missing).reasonCode());
     }
 
-    @Test void deniesScopeAndDirectionMismatch() {
+    @Test void unresolvedScopeIsIndeterminateAndMismatchIsDenied() {
         Fixture f = fixture();
-        AccessEvaluationInput wrongScope = new AccessEvaluationInput(tenant, NOW, f.input().assignment(),
-            f.input().credential(), f.input().accessPoint(), AccessDirection.ENTRY, true, false);
+        AccessEvaluationInput unresolved = new AccessEvaluationInput(tenant, NOW, f.input().assignment(),
+            f.input().credential(), f.input().accessPoint(), AccessDirection.ENTRY,
+            EvaluationContextFreshness.FRESH, AssignmentScopeResolution.UNRESOLVED);
+        AccessDecision unresolvedDecision = new AccessPolicyEvaluator().evaluate(f.policy(), unresolved);
+        assertEquals(AccessDecisionOutcome.INDETERMINATE, unresolvedDecision.outcome());
+        assertEquals(AccessDecisionReasonCode.SCOPE_RESOLUTION_UNAVAILABLE, unresolvedDecision.reasonCode());
+
+        AccessEvaluationInput mismatch = new AccessEvaluationInput(tenant, NOW, f.input().assignment(),
+            f.input().credential(), f.input().accessPoint(), AccessDirection.ENTRY,
+            EvaluationContextFreshness.FRESH, AssignmentScopeResolution.MISMATCH);
         assertEquals(AccessDecisionReasonCode.ASSIGNMENT_SCOPE_NOT_MATCHED,
-            new AccessPolicyEvaluator().evaluate(f.policy(), wrongScope).reasonCode());
-        AccessEvaluationInput wrongDirection = new AccessEvaluationInput(tenant, NOW, f.input().assignment(),
-            f.input().credential(), f.input().accessPoint(), AccessDirection.EXIT, true, true);
-        assertEquals(AccessDecisionReasonCode.DIRECTION_NOT_ALLOWED,
-            new AccessPolicyEvaluator().evaluate(f.policy(), wrongDirection).reasonCode());
+            new AccessPolicyEvaluator().evaluate(f.policy(), mismatch).reasonCode());
     }
 
-    @Test void rejectsInvalidPolicyConfigurationAndDisabledPolicy() {
+    @Test void deniesDirectionMismatchAndDisabledPolicy() {
         Fixture f = fixture();
+        AccessEvaluationInput wrongDirection = new AccessEvaluationInput(tenant, NOW, f.input().assignment(),
+            f.input().credential(), f.input().accessPoint(), AccessDirection.EXIT,
+            EvaluationContextFreshness.FRESH, AssignmentScopeResolution.MATCH);
+        assertEquals(AccessDecisionReasonCode.DIRECTION_NOT_ALLOWED,
+            new AccessPolicyEvaluator().evaluate(f.policy(), wrongDirection).reasonCode());
         assertThrows(IllegalArgumentException.class, () -> AccessPolicy.active(tenant,
             f.input().accessPoint().id(), 0, NOW, END, Set.of(CredentialType.PIN),
             Set.of(AccessDirection.ENTRY), Set.of()));
