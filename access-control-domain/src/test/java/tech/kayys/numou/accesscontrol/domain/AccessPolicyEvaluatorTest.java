@@ -91,4 +91,57 @@ class AccessPolicyEvaluatorTest {
         AccessDecision disabled = new AccessPolicyEvaluator().evaluate(f.policy().disabled(), f.input());
         assertEquals(AccessDecisionReasonCode.POLICY_DISABLED, disabled.reasonCode());
     }
+
+    @Test void mfaAcceptsAnyCompleteAlternativeAndRejectsMissingOrMismatchedEvidence() {
+        Fixture f = fixture();
+        FactorRequirement requirement = FactorRequirement.anyOf(
+            Set.of(VerificationFactor.POSSESSION, VerificationFactor.KNOWLEDGE),
+            Set.of(VerificationFactor.POSSESSION, VerificationFactor.INHERENCE));
+        AccessPolicy policy = AccessPolicy.activeWithRequirements(AccessPolicyId.generate(), tenant,
+            f.input().accessPoint().id(), 4, NOW.minusSeconds(10), END,
+            Set.of(CredentialType.PHYSICAL_CARD), Set.of(AccessDirection.ENTRY), Set.of(subject), requirement);
+        AccessPolicyEvaluator evaluator = new AccessPolicyEvaluator();
+        assertEquals(AccessDecisionReasonCode.MFA_EVIDENCE_MISSING,
+            evaluator.evaluate(policy, f.input()).reasonCode());
+
+        AccessAttemptId attempt = AccessAttemptId.generate();
+        VerificationEvidence card = VerificationEvidence.fromTrustedVerifier("assertion-1", "reader-provider",
+            "vault://evidence/1", tenant, subject, attempt, VerificationFactor.POSSESSION,
+            VerificationMethod.CARD_OR_FOB, VerificationResult.VERIFIED, NOW.minusSeconds(2), NOW.plusSeconds(30));
+        VerificationEvidence pin = VerificationEvidence.fromTrustedVerifier("assertion-2", "pin-provider",
+            "vault://evidence/2", tenant, subject, attempt, VerificationFactor.KNOWLEDGE,
+            VerificationMethod.PIN, VerificationResult.VERIFIED, NOW.minusSeconds(2), NOW.plusSeconds(30));
+        VerificationContext context = new VerificationContext(attempt, java.util.List.of(card, pin), true);
+        assertEquals(AccessDecisionOutcome.GRANTED, evaluator.evaluate(policy, f.input(), context).outcome());
+        assertEquals(AccessDecisionReasonCode.MFA_ATTEMPT_MISMATCH,
+            evaluator.evaluate(policy, f.input(), new VerificationContext(AccessAttemptId.generate(),
+                java.util.List.of(card, pin), true)).reasonCode());
+        assertEquals(AccessDecisionReasonCode.MFA_EVIDENCE_REPLAYED,
+            evaluator.evaluate(policy, f.input(), new VerificationContext(attempt,
+                java.util.List.of(card, card), true)).reasonCode());
+        assertEquals(requirement, policy.disabled().factorRequirement());
+    }
+
+    @Test void mfaRejectsExpiredAndUntrustedEvidence() {
+        Fixture f = fixture();
+        FactorRequirement requirement = FactorRequirement.anyOf(Set.of(VerificationFactor.POSSESSION));
+        AccessPolicy policy = AccessPolicy.activeWithRequirements(tenant, f.input().accessPoint().id(), 5,
+            NOW.minusSeconds(10), END, Set.of(CredentialType.PHYSICAL_CARD),
+            Set.of(AccessDirection.ENTRY), Set.of(subject), requirement);
+        AccessAttemptId attempt = AccessAttemptId.generate();
+        VerificationEvidence expired = VerificationEvidence.fromTrustedVerifier("expired", "provider",
+            "opaque:expired", tenant, subject, attempt, VerificationFactor.POSSESSION,
+            VerificationMethod.CARD_OR_FOB, VerificationResult.VERIFIED, NOW.minusSeconds(60), NOW.minusSeconds(1));
+        AccessPolicyEvaluator evaluator = new AccessPolicyEvaluator();
+        assertEquals(AccessDecisionReasonCode.MFA_EVIDENCE_EXPIRED,
+            evaluator.evaluate(policy, f.input(), new VerificationContext(attempt, java.util.List.of(expired), true)).reasonCode());
+        VerificationEvidence untrusted = new VerificationEvidence("untrusted", "provider", "opaque:ref",
+            tenant, subject, attempt, VerificationFactor.POSSESSION, VerificationMethod.CARD_OR_FOB,
+            VerificationResult.VERIFIED, NOW.minusSeconds(2), NOW.plusSeconds(30), EvidenceTrust.UNTRUSTED);
+        assertEquals(AccessDecisionReasonCode.MFA_EVIDENCE_UNTRUSTED,
+            evaluator.evaluate(policy, f.input(), new VerificationContext(attempt, java.util.List.of(untrusted), true)).reasonCode());
+        assertEquals(AccessDecisionReasonCode.MFA_PROVIDER_UNAVAILABLE,
+            evaluator.evaluate(policy, f.input(), VerificationContext.unavailable(attempt)).reasonCode());
+    }
+
 }
