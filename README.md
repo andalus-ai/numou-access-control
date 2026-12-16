@@ -6,8 +6,8 @@ It is designed for standalone deployments, modular monoliths and distributed app
 
 ## Status
 
-**Milestone:** M0 — repository foundation and architecture baseline.  
-**Implementation status:** Architecture and ownership baseline only. No production hardware integration or access-decision runtime is claimed.
+**Milestone:** M1.1 — ecosystem principal and authorization boundary.  
+**Implementation status:** Architecture and ownership baseline only. Domain runtime, production hardware integration and access-decision execution are not yet claimed.
 
 ## Ownership
 
