@@ -56,6 +56,7 @@ class AccessScheduleTest {
 
     @Test void rejectsInvalidZonesAndEqualWindowEndpoints() {
         assertThrows(DateTimeException.class, () -> FacilityTimeZone.of(FacilityId.generate(), "Not/A_Zone"));
+        assertThrows(IllegalArgumentException.class, () -> FacilityTimeZone.of(FacilityId.generate(), "+07:00"));
         assertThrows(IllegalArgumentException.class,
             () -> new LocalTimeWindow(LocalTime.NOON, LocalTime.NOON));
     }
@@ -63,7 +64,7 @@ class AccessScheduleTest {
     @Test void scheduledPolicyRequiresMatchingFacilityZoneAndDeniesOutsideWindow() {
         TenantId tenant = TenantId.generate();
         AccessSubjectRef subject = AccessSubjectRef.person(PersonRef.generate());
-        Instant now = Instant.parse("2026-06-01T03:00:00Z");
+        Instant now = Instant.parse("2026-06-01T02:00:00Z");
         Facility facility = Facility.draft(tenant, "HQ")
             .registerSpace(new Space(SpaceId.generate(), "Building", SpaceType.BUILDING, null)).activate();
         AccessPoint point = AccessPoint.draft(facility.id(), facility.spaces().keySet().iterator().next(),
