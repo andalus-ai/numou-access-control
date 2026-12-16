@@ -1,0 +1,77 @@
+package tech.kayys.numou.accesscontrol.domain;
+
+import java.util.Objects;
+
+/**
+ * Deterministic evaluator for a single policy and a trusted input snapshot.
+ * It has no clock, persistence, framework, hardware or network dependency.
+ */
+public final class AccessPolicyEvaluator {
+    public AccessDecision evaluate(AccessPolicy policy, AccessEvaluationInput input) {
+        Objects.requireNonNull(policy, "Policy must not be null");
+        Objects.requireNonNull(input, "Evaluation input must not be null");
+
+        if (!input.contextFresh()) return decision(policy, input, AccessDecisionOutcome.INDETERMINATE,
+            AccessDecisionReasonCode.STALE_CONTEXT);
+        if (input.assignment() == null || input.credential() == null || input.accessPoint() == null
+                || input.requestedDirection() == null) {
+            return decision(policy, input, AccessDecisionOutcome.INDETERMINATE,
+                AccessDecisionReasonCode.MISSING_CONTEXT);
+        }
+        if (!policy.tenantId().equals(input.tenantId())
+                || !input.tenantId().equals(input.assignment().tenantId())
+                || !input.tenantId().equals(input.credential().tenantId())) {
+            return decision(policy, input, AccessDecisionOutcome.DENIED,
+                AccessDecisionReasonCode.TENANT_MISMATCH);
+        }
+        if (!policy.accessPointId().equals(input.accessPoint().id())) {
+            return decision(policy, input, AccessDecisionOutcome.DENIED,
+                AccessDecisionReasonCode.ACCESS_POINT_MISMATCH);
+        }
+        if (policy.status() != AccessPolicyStatus.ACTIVE) {
+            return decision(policy, input, AccessDecisionOutcome.DENIED,
+                AccessDecisionReasonCode.POLICY_DISABLED);
+        }
+        if (input.evaluatedAt().isBefore(policy.validFrom())) {
+            return decision(policy, input, AccessDecisionOutcome.DENIED,
+                AccessDecisionReasonCode.POLICY_NOT_YET_VALID);
+        }
+        if (policy.expiresAt() != null && !input.evaluatedAt().isBefore(policy.expiresAt())) {
+            return decision(policy, input, AccessDecisionOutcome.DENIED,
+                AccessDecisionReasonCode.POLICY_EXPIRED);
+        }
+        if (input.accessPoint().status() != AccessPointStatus.ACTIVE) {
+            return decision(policy, input, AccessDecisionOutcome.DENIED,
+                AccessDecisionReasonCode.ACCESS_POINT_NOT_ACTIVE);
+        }
+        if (!input.assignment().isEffectiveAt(input.evaluatedAt(), input.credential())) {
+            return decision(policy, input, AccessDecisionOutcome.DENIED,
+                AccessDecisionReasonCode.ASSIGNMENT_NOT_EFFECTIVE);
+        }
+        if (!input.assignmentScopeMatchesAccessPoint()) {
+            return decision(policy, input, AccessDecisionOutcome.DENIED,
+                AccessDecisionReasonCode.ASSIGNMENT_SCOPE_NOT_MATCHED);
+        }
+        if (!policy.allowedCredentialTypes().contains(input.credential().type())) {
+            return decision(policy, input, AccessDecisionOutcome.DENIED,
+                AccessDecisionReasonCode.CREDENTIAL_TYPE_NOT_ALLOWED);
+        }
+        if (!policy.allowedSubjects().isEmpty()
+                && !policy.allowedSubjects().contains(input.assignment().subject())) {
+            return decision(policy, input, AccessDecisionOutcome.DENIED,
+                AccessDecisionReasonCode.SUBJECT_NOT_ALLOWED);
+        }
+        if (!policy.allowedDirections().contains(input.requestedDirection())
+                || (input.accessPoint().direction() != AccessDirection.BIDIRECTIONAL
+                    && input.accessPoint().direction() != input.requestedDirection())) {
+            return decision(policy, input, AccessDecisionOutcome.DENIED,
+                AccessDecisionReasonCode.DIRECTION_NOT_ALLOWED);
+        }
+        return decision(policy, input, AccessDecisionOutcome.GRANTED, AccessDecisionReasonCode.POLICY_GRANTED);
+    }
+
+    private static AccessDecision decision(AccessPolicy policy, AccessEvaluationInput input,
+                                           AccessDecisionOutcome outcome, AccessDecisionReasonCode reason) {
+        return new AccessDecision(policy.id(), policy.version(), outcome, reason, input.evaluatedAt());
+    }
+}
