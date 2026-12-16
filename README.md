@@ -6,7 +6,7 @@ It is designed for standalone deployments, modular monoliths and distributed app
 
 ## Status
 
-**Milestone:** M1.9 — explicit evaluation context and fail-closed scope resolution.  
+**Milestone:** M1.10 — decision audit and provenance.  
 **Implementation status:** Architecture and ownership baseline only. Domain runtime, production hardware integration and access-decision execution are not yet claimed.
 
 ## Ownership
@@ -33,6 +33,7 @@ This repository owns physical access decisions. It must not create a second pers
 - [M1.1 — Ecosystem principal and authorization boundary](docs/roadmap/M1.1-ECOSYSTEM-PRINCIPAL-AND-AUTHORIZATION.md)
 - [M1.2 — Public contract and group ownership audit](docs/roadmap/M1.2-PUBLIC-CONTRACT-AND-GROUP-OWNERSHIP-AUDIT.md)
 - [M1.9 — Explicit evaluation context and fail-closed scope resolution](docs/roadmap/M1.9-EXPLICIT-EVALUATION-CONTEXT.md)
+- [M1.10 — Decision audit and provenance](docs/roadmap/M1.10-DECISION-AUDIT-AND-PROVENANCE.md)
 - [ADR-0001: Physical access control ownership](docs/decisions/ADR-0001-physical-access-control-ownership.md)
 
 ## Core principles
