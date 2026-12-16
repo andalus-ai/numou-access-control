@@ -2,12 +2,10 @@ package tech.kayys.numou.accesscontrol.domain;
 
 import tech.kayys.numou.foundation.domain.tenant.TenantId;
 
-import java.util.ArrayDeque;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 
 /**
  * Tenant-owned facility aggregate. It manages logical space topology only;
@@ -83,6 +81,9 @@ public final class Facility {
     public Facility activate() {
         if (status != FacilityStatus.DRAFT && status != FacilityStatus.SUSPENDED) {
             throw new IllegalStateException("Only draft or suspended facilities can be activated");
+        }
+        if (spaces.values().stream().noneMatch(space -> space.type() == SpaceType.BUILDING)) {
+            throw new IllegalStateException("A facility needs at least one building before activation");
         }
         return copy(FacilityStatus.ACTIVE, spaces);
     }
