@@ -126,7 +126,9 @@ public final class AccessPolicyEvaluator {
             if (evidence.result() == VerificationResult.FAILED) return AccessDecisionReasonCode.MFA_VERIFICATION_FAILED;
             verified.add(evidence.factor());
         }
-        return policy.factorRequirement().isSatisfiedBy(verified) ? null : AccessDecisionReasonCode.MFA_REQUIREMENT_NOT_MET;
+        if (policy.factorRequirement().isSatisfiedBy(verified)) return null;
+        return context.verificationComplete() ? AccessDecisionReasonCode.MFA_REQUIREMENT_NOT_MET
+            : AccessDecisionReasonCode.MFA_EVIDENCE_MISSING;
     }
 
     private static AccessDecision decision(AccessPolicy policy, AccessEvaluationInput input,
