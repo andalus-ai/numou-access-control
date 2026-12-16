@@ -87,7 +87,7 @@ public final class AccessPolicy {
 
     public AccessPolicy disabled() {
         return new AccessPolicy(id, tenantId, accessPointId, version, AccessPolicyStatus.DISABLED,
-            validFrom, expiresAt, allowedCredentialTypes, allowedDirections, allowedSubjects);
+            validFrom, expiresAt, allowedCredentialTypes, allowedDirections, allowedSubjects, schedule);
     }
 
     public AccessPolicyId id() { return id; }
