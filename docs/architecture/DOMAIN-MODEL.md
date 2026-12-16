@@ -118,3 +118,12 @@ The initial domain evaluator handles one policy version against one trusted inpu
 The application boundary must resolve whether a facility-, space- or access-point-scoped assignment actually covers the requested access point using authoritative tenant-scoped topology. The resulting scope-match input is trusted application data, never a client assertion. A missing required input produces INDETERMINATE; stale context produces INDETERMINATE; known policy or authorization failures produce DENIED. Only a complete matching snapshot can produce GRANTED.
 
 This milestone intentionally evaluates a single policy. Multi-policy precedence/conflict handling, schedules and facility time zones, MFA verification assertions, anti-passback, emergency overrides, persistence and policy publication history require separate explicit designs. A grant is permission to request actuation, not proof of physical unlock or entry.
+
+
+## Facility-local schedules and time zones
+
+A facility's time zone is an explicit IANA zone identifier loaded from authoritative facility configuration. It is never inferred from the server, device, browser or caller's locale. A scheduled policy carries immutable weekly local-time windows and whole-day closed-date exceptions. The evaluation snapshot must carry the time-zone configuration for the same facility as the access point; missing or mismatched configuration produces an indeterminate decision rather than a grant.
+
+Schedule windows are half-open. An end time earlier than its start denotes an overnight window owned by its starting weekday; equal endpoints are invalid. A closed local date blocks both its own weekly windows and overnight carry-over. The evaluator converts the supplied instant to facility-local time using the IANA zone rules, so daylight-saving transitions are deterministic: nonexistent local times have no matching instant, and both instants in a repeated fall-back interval match the repeated local window. This default overlap behavior must be revisited if a deployment requires a stricter ambiguity policy.
+
+Closed-date exceptions are supported; date-specific opening overrides, external holiday calendars and workforce calendar synchronization are not yet modeled. Policy, assignment and credential validity intervals remain independent gates and must all be satisfied.
