@@ -114,6 +114,21 @@ public final class AccessPolicy {
             validFrom, expiresAt, credentialTypes, directions, subjects, null,
             Objects.requireNonNull(requirement, "Factor requirement must not be null"));
     }
+    public static AccessPolicy activeWithRequirements(TenantId tenantId, AccessPointId accessPointId,
+        int version, Instant validFrom, Instant expiresAt, Set<CredentialType> credentialTypes,
+        Set<AccessDirection> directions, Set<AccessSubjectRef> subjects, FactorRequirement requirement) {
+        return activeWithRequirements(AccessPolicyId.generate(), tenantId, accessPointId, version,
+            validFrom, expiresAt, credentialTypes, directions, subjects, requirement);
+    }
+
+    public static AccessPolicy activeScheduledWithRequirements(TenantId tenantId, AccessPointId accessPointId,
+        int version, Instant validFrom, Instant expiresAt, Set<CredentialType> credentialTypes,
+        Set<AccessDirection> directions, Set<AccessSubjectRef> subjects, AccessSchedule schedule,
+        FactorRequirement requirement) {
+        return activeScheduledWithRequirements(AccessPolicyId.generate(), tenantId, accessPointId, version,
+            validFrom, expiresAt, credentialTypes, directions, subjects, schedule, requirement);
+    }
+
     public static AccessPolicy activeScheduledWithRequirements(AccessPolicyId id, TenantId tenantId, AccessPointId accessPointId,
         int version, Instant validFrom, Instant expiresAt, Set<CredentialType> credentialTypes,
         Set<AccessDirection> directions, Set<AccessSubjectRef> subjects, AccessSchedule schedule,
