@@ -23,12 +23,13 @@ public final class AccessPolicy {
     private final Set<AccessDirection> allowedDirections;
     private final Set<AccessSubjectRef> allowedSubjects;
     private final AccessSchedule schedule;
+    private final FactorRequirement factorRequirement;
 
     private AccessPolicy(AccessPolicyId id, TenantId tenantId, AccessPointId accessPointId,
                          int version, AccessPolicyStatus status, Instant validFrom,
                          Instant expiresAt, Set<CredentialType> allowedCredentialTypes,
                          Set<AccessDirection> allowedDirections, Set<AccessSubjectRef> allowedSubjects,
-                         AccessSchedule schedule) {
+                         AccessSchedule schedule, FactorRequirement factorRequirement) {
         this.id = Objects.requireNonNull(id, "Policy id must not be null");
         this.tenantId = Objects.requireNonNull(tenantId, "Tenant id must not be null");
         this.accessPointId = Objects.requireNonNull(accessPointId, "Access point id must not be null");
@@ -44,6 +45,7 @@ public final class AccessPolicy {
         this.allowedDirections = immutableNonEmpty(allowedDirections, "directions");
         this.allowedSubjects = Set.copyOf(Objects.requireNonNull(allowedSubjects, "Allowed subjects must not be null"));
         this.schedule = schedule;
+        this.factorRequirement = factorRequirement;
     }
 
     public static AccessPolicy active(AccessPolicyId id, TenantId tenantId, AccessPointId accessPointId,
@@ -52,7 +54,7 @@ public final class AccessPolicy {
                                       Set<AccessDirection> allowedDirections,
                                       Set<AccessSubjectRef> allowedSubjects) {
         return new AccessPolicy(id, tenantId, accessPointId, version, AccessPolicyStatus.ACTIVE,
-            validFrom, expiresAt, allowedCredentialTypes, allowedDirections, allowedSubjects, null);
+            validFrom, expiresAt, allowedCredentialTypes, allowedDirections, allowedSubjects, null, null);
     }
 
     public static AccessPolicy active(TenantId tenantId, AccessPointId accessPointId, int version,
@@ -72,7 +74,7 @@ public final class AccessPolicy {
                                                AccessSchedule schedule) {
         return new AccessPolicy(id, tenantId, accessPointId, version, AccessPolicyStatus.ACTIVE,
             validFrom, expiresAt, allowedCredentialTypes, allowedDirections, allowedSubjects,
-            Objects.requireNonNull(schedule, "Schedule must not be null"));
+            Objects.requireNonNull(schedule, "Schedule must not be null"), null);
     }
 
     public static AccessPolicy activeScheduled(TenantId tenantId, AccessPointId accessPointId, int version,
@@ -87,7 +89,7 @@ public final class AccessPolicy {
 
     public AccessPolicy disabled() {
         return new AccessPolicy(id, tenantId, accessPointId, version, AccessPolicyStatus.DISABLED,
-            validFrom, expiresAt, allowedCredentialTypes, allowedDirections, allowedSubjects, schedule);
+            validFrom, expiresAt, allowedCredentialTypes, allowedDirections, allowedSubjects, schedule, factorRequirement);
     }
 
     public AccessPolicyId id() { return id; }
@@ -102,6 +104,25 @@ public final class AccessPolicy {
     /** Empty means any subject; non-empty is an explicit allowlist. */
     public Set<AccessSubjectRef> allowedSubjects() { return allowedSubjects; }
     public AccessSchedule schedule() { return schedule; }
+    /** Null means this policy version imposes no additional MFA requirement. */
+    public FactorRequirement factorRequirement() { return factorRequirement; }
+
+    public static AccessPolicy activeWithRequirements(AccessPolicyId id, TenantId tenantId, AccessPointId accessPointId,
+        int version, Instant validFrom, Instant expiresAt, Set<CredentialType> credentialTypes,
+        Set<AccessDirection> directions, Set<AccessSubjectRef> subjects, FactorRequirement requirement) {
+        return new AccessPolicy(id, tenantId, accessPointId, version, AccessPolicyStatus.ACTIVE,
+            validFrom, expiresAt, credentialTypes, directions, subjects, null,
+            Objects.requireNonNull(requirement, "Factor requirement must not be null"));
+    }
+    public static AccessPolicy activeScheduledWithRequirements(AccessPolicyId id, TenantId tenantId, AccessPointId accessPointId,
+        int version, Instant validFrom, Instant expiresAt, Set<CredentialType> credentialTypes,
+        Set<AccessDirection> directions, Set<AccessSubjectRef> subjects, AccessSchedule schedule,
+        FactorRequirement requirement) {
+        return new AccessPolicy(id, tenantId, accessPointId, version, AccessPolicyStatus.ACTIVE,
+            validFrom, expiresAt, credentialTypes, directions, subjects,
+            Objects.requireNonNull(schedule, "Schedule must not be null"),
+            Objects.requireNonNull(requirement, "Factor requirement must not be null"));
+    }
 
     private static <T> Set<T> immutableNonEmpty(Set<T> values, String label) {
         Set<T> copy = Set.copyOf(Objects.requireNonNull(values, label + " must not be null"));
