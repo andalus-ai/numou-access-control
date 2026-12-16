@@ -28,12 +28,12 @@ class FacilityTest {
 
     @Test
     void rejectsMissingParentAndInvalidParentType() {
-        Facility facility = Facility.draft(tenantId, "HQ");
+        Facility emptyFacility = Facility.draft(tenantId, "HQ");
         assertThrows(IllegalArgumentException.class,
-            () -> facility.registerSpace(new Space(SpaceId.generate(), "Room", SpaceType.ROOM, SpaceId.generate())));
+            () -> emptyFacility.registerSpace(new Space(SpaceId.generate(), "Room", SpaceType.ROOM, SpaceId.generate())));
 
         SpaceId building = SpaceId.generate();
-        facility = facility.registerSpace(new Space(building, "Building", SpaceType.BUILDING, null));
+        Facility facility = emptyFacility.registerSpace(new Space(building, "Building", SpaceType.BUILDING, null));
         Facility finalFacility = facility;
         assertThrows(IllegalArgumentException.class,
             () -> finalFacility.registerSpace(new Space(SpaceId.generate(), "Room", SpaceType.ROOM, building)));
@@ -56,7 +56,10 @@ class FacilityTest {
 
     @Test
     void lifecycleAndArchiveRulesAreEnforcedWithoutMutatingOriginal() {
-        Facility draft = Facility.draft(tenantId, "HQ");
+        Facility emptyDraft = Facility.draft(tenantId, "HQ");
+        assertThrows(IllegalStateException.class, emptyDraft::activate);
+        Facility draft = emptyDraft.registerSpace(
+            new Space(SpaceId.generate(), "Building A", SpaceType.BUILDING, null));
         Facility active = draft.activate();
         Facility suspended = active.suspend();
         Facility archived = suspended.archive();
