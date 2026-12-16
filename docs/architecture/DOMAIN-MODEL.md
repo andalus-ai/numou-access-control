@@ -141,3 +141,14 @@ A stale or unknown snapshot produces INDETERMINATE. An unresolved assignment-to-
 Each authorization evaluation can produce an immutable `AccessDecisionAudit` containing tenant, correlation and idempotency references; policy ID/version; available assignment, credential and access-point IDs; outcome/reason; evaluation instant; context freshness; scope-resolution result; and opaque references to the evaluated snapshot and topology evidence. It deliberately excludes names and credential/biometric secret material.
 
 An actuation request is linked by a separate optional opaque reference and only after a GRANTED decision. The link does not prove controller acknowledgement, lock movement, door opening or passage. Those are separate command and observation records. Persistence adapters must enforce tenant-scoped idempotency uniqueness and append-only/version-protected audit storage; the domain value object alone cannot provide those guarantees.
+
+
+## Multi-factor policy and verification evidence
+
+A policy version may require an explicit OR-of-AND factor expression: each alternative is a complete set of factor categories, and any one complete alternative satisfies the requirement. For example, possession + knowledge OR possession + inherence. Existing policy factories remain single-factor/legacy-compatible and impose no additional MFA requirement; MFA-required policies must use the explicit requirement factories.
+
+Verification evidence is a sanitized provider assertion bound to tenant, canonical subject and one access attempt. It contains an opaque evidence reference, issuer, factor/method, result and bounded issue/expiry instants only. It never contains PINs, raw card data, biometric samples/templates, private keys, OTPs or reusable challenge material. A provider adapter must validate signature/authenticity, issuer trust, audience and assertion semantics before constructing trusted evidence. Do not deserialize client-supplied claims directly into trusted evidence.
+
+The evaluator rejects untrusted, replay-marked, duplicate-in-one-context, mismatched, future-dated and expired assertions. Missing evidence or unavailable verification infrastructure yields INDETERMINATE; explicit verification failure or a completed but unsatisfied factor expression yields DENIED. The evaluator is pure and cannot guarantee durable anti-replay: persistence/application orchestration must atomically consume assertion IDs (or provider nonces) and enforce uniqueness across concurrent requests, with tenant and attempt scope.
+
+The possession/knowledge/inherence taxonomy is intentionally separate from modality (card, mobile, PIN, biometric verifier, one-time code). A single factor may have multiple methods. Biometric evidence means a trusted verifier's assertion, not centrally stored biometric material.
