@@ -14,6 +14,9 @@ public record FacilityTimeZone(FacilityId facilityId, ZoneId zoneId) {
         Objects.requireNonNull(ianaZoneId, "IANA time-zone id must not be null");
         String normalized = ianaZoneId.trim();
         if (normalized.isEmpty()) throw new IllegalArgumentException("IANA time-zone id must not be blank");
+        if (!ZoneId.getAvailableZoneIds().contains(normalized)) {
+            throw new IllegalArgumentException("Time zone must be a recognized IANA zone id: " + normalized);
+        }
         return new FacilityTimeZone(facilityId, ZoneId.of(normalized));
     }
 }
