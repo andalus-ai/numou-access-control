@@ -36,7 +36,7 @@ class FacilityTest {
         facility = facility.registerSpace(new Space(building, "Building", SpaceType.BUILDING, null));
         Facility finalFacility = facility;
         assertThrows(IllegalArgumentException.class,
-            () -> finalFacility.registerSpace(new Space(SpaceId.generate(), "Floor", SpaceType.FLOOR, building)));
+            () -> finalFacility.registerSpace(new Space(SpaceId.generate(), "Room", SpaceType.ROOM, building)));
     }
 
     @Test
