@@ -127,3 +127,10 @@ A facility's time zone is an explicit IANA zone identifier loaded from authorita
 Schedule windows are half-open. An end time earlier than its start denotes an overnight window owned by its starting weekday; equal endpoints are invalid. A closed local date blocks both its own weekly windows and overnight carry-over. The evaluator converts the supplied instant to facility-local time using the IANA zone rules, so daylight-saving transitions are deterministic: nonexistent local times have no matching instant, and both instants in a repeated fall-back interval match the repeated local window. This default overlap behavior must be revisited if a deployment requires a stricter ambiguity policy.
 
 Closed-date exceptions are supported; date-specific opening overrides, external holiday calendars and workforce calendar synchronization are not yet modeled. Policy, assignment and credential validity intervals remain independent gates and must all be satisfied.
+
+
+## Explicit evaluation context and fail-closed scope resolution
+
+The evaluation snapshot represents freshness and topology resolution as explicit states rather than booleans. Freshness is FRESH, STALE or UNKNOWN; assignment-scope resolution is MATCH, MISMATCH or UNRESOLVED. The application boundary derives these values from authoritative, tenant-scoped records and records the source/freshness evidence in its audit context. A caller-supplied request field must never control either result.
+
+A stale or unknown snapshot produces INDETERMINATE. An unresolved assignment-to-access-point topology produces INDETERMINATE; a verified mismatch produces DENIED. Only a fresh snapshot with a verified MATCH can continue through the remaining policy checks. This prevents a missing topology lookup or unknown freshness state from being collapsed into a permissive boolean default.
