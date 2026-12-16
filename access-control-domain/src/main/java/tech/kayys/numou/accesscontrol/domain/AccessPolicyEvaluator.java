@@ -108,8 +108,9 @@ public final class AccessPolicyEvaluator {
     }
 
     private static AccessDecisionReasonCode verifyFactors(AccessPolicy policy, AccessEvaluationInput input, VerificationContext context) {
-        if (context == null || context.evidence().isEmpty()) return AccessDecisionReasonCode.MFA_EVIDENCE_MISSING;
+        if (context == null) return AccessDecisionReasonCode.MFA_EVIDENCE_MISSING;
         if (!context.providerAvailable()) return AccessDecisionReasonCode.MFA_PROVIDER_UNAVAILABLE;
+        if (context.evidence().isEmpty()) return AccessDecisionReasonCode.MFA_EVIDENCE_MISSING;
         if (input.assignment() == null) return AccessDecisionReasonCode.MFA_EVIDENCE_MISSING;
         java.util.Set<String> assertionIds = new java.util.HashSet<>();
         java.util.Set<VerificationFactor> verified = new java.util.HashSet<>();
