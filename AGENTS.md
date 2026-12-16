@@ -1,0 +1,79 @@
+# Numou Access Control — Contributor and Agent Guidelines
+
+These instructions apply to human contributors and AI coding agents.
+
+## Before changing code
+
+1. Read this file and the repository architecture documents, starting with the Overview, Capability Map, Domain Model and Integration Contracts.
+2. Inspect the actual repository tree, build files, tests, migrations, published Numou artifacts and consumer contracts. Do not assume a Maven reactor, package layout, dependency version or CI workflow exists.
+3. Search for an existing owner before adding a concept. This repository owns physical access invariants only.
+4. Make one coherent milestone-sized change with acceptance criteria and evidence. Avoid speculative scaffolding and unrelated changes.
+
+## Ownership and dependency rules
+
+- This repository owns access-relevant facility and space topology, access points, physical-access credentials, access assignments, physical access policies and decisions, readers, controllers, locks, device state, access events and hardware/provider adapters.
+- Numou Core owns shared framework and tenancy facilities. Reuse published contracts; never fork shared tenancy, tenant context, identifiers, event infrastructure or common primitives.
+- Numou Identity owns canonical people, parties, organizations, profiles, addresses and contact points. Store references; do not recreate a person or organization master.
+- Numou Security owns digital authentication, application authorization, security primitives and operator/service access. Do not duplicate general RBAC, sessions, password authentication or application policy engines.
+- Numou Workforce owns employment, worker lifecycle, schedules and workforce assignments. Consume its public lifecycle contracts; do not become the HR source of truth.
+- Customer, visitor, reservation, hospitality, workflow, notification and other capabilities are integrations, not implicit dependencies. Add them only for a demonstrated use case through stable contracts.
+- Never depend on another repository's private classes, persistence entities, database tables, migrations or internal implementation.
+- Domain code must not depend on HTTP, CDI/runtime wiring, ORM, message brokers, vendor SDKs, cloud SDKs, network clients or hardware libraries. Use ports and adapters.
+- Avoid circular dependencies and product/application dependencies. Keep the capability independently composable.
+- Do not introduce a universal credential/person/device model that conflates distinct lifecycle and security semantics.
+
+## Physical security and safety
+
+- Never equate application authorization with permission to unlock a physical door.
+- Treat credential presentation, identity resolution, policy evaluation, decision delivery and physical actuation as distinct steps.
+- Never log raw card secrets, PINs, biometric samples/templates, private keys, access tokens or other authenticators.
+- Prefer opaque credential references and verification assertions over collecting biometric templates centrally.
+- Require tenant and facility scope on commands and queries; enforce authorization server-side.
+- Make credential issue, activation, suspension, revocation, replacement and expiry explicit lifecycle transitions.
+- Design idempotent commands, replay protection, clock-skew handling and revocation propagation.
+- Offline authorization must have bounded validity, policy versioning, revocation strategy, cache integrity and reconciliation behavior.
+- Emergency egress, fire/life-safety interfaces, fail-safe/fail-secure behavior and manual overrides require explicit site-specific requirements and qualified review. Never infer life-safety behavior from a generic default.
+- Treat controller/reader firmware, device identity, key provisioning, secure channels and physical tamper signals as security boundaries.
+- Record actor, tenant, facility, access point, credential reference, decision reason, policy version, correlation/idempotency identifiers and event time where applicable, without exposing secrets.
+
+## Hardware and protocol integration
+
+- Put protocol and vendor integrations behind stable provider SPIs.
+- Keep protocol-specific behavior out of domain and application policy logic.
+- Do not claim support for a reader, controller, lock, biometric device or protocol until there is an implemented adapter and reproducible integration evidence.
+- Evaluate OSDP (including Secure Channel) for reader-controller integration, ONVIF interfaces where applicable, and legacy Wiegand only when required. Protocol selection is an ADR backed by device and threat-model evidence.
+- Do not assume a reader protocol alone secures the complete controller-to-lock path.
+- Treat hardware commands as asynchronous, potentially duplicated and potentially unavailable. Model acknowledgement, timeout, retry, reconciliation and terminal failure.
+
+## Data, events and compatibility
+
+- Carry tenant, actor/service principal, correlation, causation and idempotency context across relevant commands and events.
+- Version public API and event contracts. Prefer additive evolution and document breaking changes.
+- Use durable outbox/inbox or equivalent patterns when delivery reliability requires them; never claim exactly-once delivery without evidence.
+- Separate authoritative state from projections, telemetry and device-reported observations.
+- Keep access decision history append-only or otherwise tamper-evident according to the approved history design. Corrections should be new facts, not silent rewrites.
+- Never expose cross-tenant identifiers or query results.
+
+## Testing and verification
+
+- Unit-test domain invariants and state transitions without hardware or infrastructure.
+- Test policy evaluation with allow, deny, expiry, schedule, zone, anti-passback (when enabled), tenant isolation and emergency/override cases.
+- Contract-test provider SPIs and adapters; use simulators or deterministic fakes where appropriate.
+- Test duplicate, delayed, reordered and lost messages; offline controller behavior; revocation propagation; clock skew; retries and reconciliation.
+- Add architecture tests to enforce dependency direction and module boundaries.
+- Run the narrowest relevant build and tests first, then broader CI where practical.
+- Distinguish code failures from unavailable hardware, external services, Docker or dependency repositories.
+- Never claim a build, test, device certification, deployment or CI pass without tool evidence.
+
+## Change discipline
+
+- Update architecture documents and ADRs when ownership, security posture, domain invariants, protocols or public contracts change.
+- Do not add dependency versions or build plugins by guess. Align with currently published Numou conventions and verify artifact availability.
+- Do not delete or relocate code without inspecting consumers and migration evidence.
+- Do not weaken tests or security controls to make CI green.
+- Do not merge pull requests or make destructive repository changes without explicit user authorization.
+- Prefer a single coherent PR per milestone over many tiny PRs.
+
+## Pull request checklist
+
+A non-trivial PR must state the problem and evidence; owning capability and boundary rationale; domain/API/event/data/dependency changes; threat, privacy, physical-safety and tenant-isolation implications; tests and CI evidence; migration, rollback, operational and compatibility implications; and remaining risks.
