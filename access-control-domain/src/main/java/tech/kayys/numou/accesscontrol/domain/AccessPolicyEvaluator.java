@@ -8,6 +8,10 @@ import java.util.Objects;
  */
 public final class AccessPolicyEvaluator {
     public AccessDecision evaluate(AccessPolicy policy, AccessEvaluationInput input) {
+        return evaluate(policy, input, null);
+    }
+
+    public AccessDecision evaluate(AccessPolicy policy, AccessEvaluationInput input, VerificationContext verification) {
         Objects.requireNonNull(policy, "Policy must not be null");
         Objects.requireNonNull(input, "Evaluation input must not be null");
 
@@ -93,7 +97,35 @@ public final class AccessPolicyEvaluator {
                     AccessDecisionReasonCode.OUTSIDE_SCHEDULE);
             }
         }
+        if (policy.factorRequirement() != null) {
+            AccessDecisionReasonCode failure = verifyFactors(policy, input, verification);
+            if (failure != null) {
+                AccessDecisionOutcome outcome = (failure == AccessDecisionReasonCode.MFA_VERIFICATION_FAILED || failure == AccessDecisionReasonCode.MFA_REQUIREMENT_NOT_MET) ? AccessDecisionOutcome.DENIED : AccessDecisionOutcome.INDETERMINATE;
+                return decision(policy, input, outcome, failure);
+            }
+        }
         return decision(policy, input, AccessDecisionOutcome.GRANTED, AccessDecisionReasonCode.POLICY_GRANTED);
+    }
+
+    private static AccessDecisionReasonCode verifyFactors(AccessPolicy policy, AccessEvaluationInput input, VerificationContext context) {
+        if (context == null || context.evidence().isEmpty()) return AccessDecisionReasonCode.MFA_EVIDENCE_MISSING;
+        if (!context.providerAvailable()) return AccessDecisionReasonCode.MFA_PROVIDER_UNAVAILABLE;
+        if (input.assignment() == null) return AccessDecisionReasonCode.MFA_EVIDENCE_MISSING;
+        java.util.Set<String> assertionIds = new java.util.HashSet<>();
+        java.util.Set<VerificationFactor> verified = new java.util.HashSet<>();
+        for (VerificationEvidence evidence : context.evidence()) {
+            if (!assertionIds.add(evidence.assertionId()) || evidence.trust() == EvidenceTrust.REPLAYED) return AccessDecisionReasonCode.MFA_EVIDENCE_REPLAYED;
+            if (evidence.trust() == EvidenceTrust.PROVIDER_UNAVAILABLE) return AccessDecisionReasonCode.MFA_PROVIDER_UNAVAILABLE;
+            if (evidence.trust() != EvidenceTrust.TRUSTED) return AccessDecisionReasonCode.MFA_EVIDENCE_UNTRUSTED;
+            if (!context.attemptId().equals(evidence.attemptId())) return AccessDecisionReasonCode.MFA_ATTEMPT_MISMATCH;
+            if (!input.tenantId().equals(evidence.tenantId())) return AccessDecisionReasonCode.MFA_TENANT_MISMATCH;
+            if (!input.assignment().subject().equals(evidence.subject())) return AccessDecisionReasonCode.MFA_SUBJECT_MISMATCH;
+            if (evidence.issuedAt().isAfter(input.evaluatedAt())) return AccessDecisionReasonCode.MFA_EVIDENCE_NOT_YET_VALID;
+            if (!input.evaluatedAt().isBefore(evidence.expiresAt())) return AccessDecisionReasonCode.MFA_EVIDENCE_EXPIRED;
+            if (evidence.result() == VerificationResult.FAILED) return AccessDecisionReasonCode.MFA_VERIFICATION_FAILED;
+            verified.add(evidence.factor());
+        }
+        return policy.factorRequirement().isSatisfiedBy(verified) ? null : AccessDecisionReasonCode.MFA_REQUIREMENT_NOT_MET;
     }
 
     private static AccessDecision decision(AccessPolicy policy, AccessEvaluationInput input,
