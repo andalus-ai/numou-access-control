@@ -30,6 +30,7 @@ This repository owns physical access decisions. It must not create a second pers
 - [Ecosystem integration contracts](docs/architecture/INTEGRATION-CONTRACTS.md)
 - [Security and privacy baseline](docs/security/SECURITY-AND-PRIVACY.md)
 - [M0 acceptance criteria](docs/roadmap/M0-REPOSITORY-FOUNDATION.md)
+- [M1.1 — Ecosystem principal and authorization boundary](docs/roadmap/M1.1-ECOSYSTEM-PRINCIPAL-AND-AUTHORIZATION.md)
 - [ADR-0001: Physical access control ownership](docs/decisions/ADR-0001-physical-access-control-ownership.md)
 
 ## Core principles
