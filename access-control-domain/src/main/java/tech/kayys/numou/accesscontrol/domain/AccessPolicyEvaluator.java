@@ -67,6 +67,22 @@ public final class AccessPolicyEvaluator {
             return decision(policy, input, AccessDecisionOutcome.DENIED,
                 AccessDecisionReasonCode.DIRECTION_NOT_ALLOWED);
         }
+        if (policy.schedule() != null) {
+            if (input.facilityTimeZone() == null) {
+                return decision(policy, input, AccessDecisionOutcome.INDETERMINATE,
+                    AccessDecisionReasonCode.MISSING_FACILITY_TIME_ZONE);
+            }
+            AccessScheduleDecision scheduleDecision = new AccessScheduleEvaluator().evaluate(
+                policy.schedule(), input.accessPoint().facilityId(), input.facilityTimeZone(), input.evaluatedAt());
+            if (scheduleDecision.reason() == AccessScheduleReason.FACILITY_MISMATCH) {
+                return decision(policy, input, AccessDecisionOutcome.INDETERMINATE,
+                    AccessDecisionReasonCode.SCHEDULE_FACILITY_MISMATCH);
+            }
+            if (!scheduleDecision.allowed()) {
+                return decision(policy, input, AccessDecisionOutcome.DENIED,
+                    AccessDecisionReasonCode.OUTSIDE_SCHEDULE);
+            }
+        }
         return decision(policy, input, AccessDecisionOutcome.GRANTED, AccessDecisionReasonCode.POLICY_GRANTED);
     }
 
