@@ -134,3 +134,10 @@ Closed-date exceptions are supported; date-specific opening overrides, external 
 The evaluation snapshot represents freshness and topology resolution as explicit states rather than booleans. Freshness is FRESH, STALE or UNKNOWN; assignment-scope resolution is MATCH, MISMATCH or UNRESOLVED. The application boundary derives these values from authoritative, tenant-scoped records and records the source/freshness evidence in its audit context. A caller-supplied request field must never control either result.
 
 A stale or unknown snapshot produces INDETERMINATE. An unresolved assignment-to-access-point topology produces INDETERMINATE; a verified mismatch produces DENIED. Only a fresh snapshot with a verified MATCH can continue through the remaining policy checks. This prevents a missing topology lookup or unknown freshness state from being collapsed into a permissive boolean default.
+
+
+## Decision audit and provenance
+
+Each authorization evaluation can produce an immutable `AccessDecisionAudit` containing tenant, correlation and idempotency references; policy ID/version; available assignment, credential and access-point IDs; outcome/reason; evaluation instant; context freshness; scope-resolution result; and opaque references to the evaluated snapshot and topology evidence. It deliberately excludes names and credential/biometric secret material.
+
+An actuation request is linked by a separate optional opaque reference and only after a GRANTED decision. The link does not prove controller acknowledgement, lock movement, door opening or passage. Those are separate command and observation records. Persistence adapters must enforce tenant-scoped idempotency uniqueness and append-only/version-protected audit storage; the domain value object alone cannot provide those guarantees.
