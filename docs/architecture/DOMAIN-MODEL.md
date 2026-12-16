@@ -108,3 +108,13 @@ Device administrative lifecycle (draft/active/suspended/retired) is distinct fro
 ## Deferred domain decisions
 
 M1 must decide and document identifier strategy, topology cardinality, subject reference contract, credential uniqueness, policy composition/precedence, anti-passback semantics, occupancy integration, time source and retention requirements before persistence/API schemas are frozen.
+
+## Versioned access policy and decision evaluation
+
+An access policy is an immutable, versioned rule set scoped to one access point and tenant. Each version has an explicit effective interval, allowed credential types, allowed travel directions and an optional subject allowlist. An empty subject allowlist means any subject; credential-type and direction allowlists must be explicit and non-empty. Policy version is part of every decision record and must not be silently overwritten when rules change.
+
+The initial domain evaluator handles one policy version against one trusted input snapshot. It checks tenant consistency, policy and access-point lifecycle, policy validity, assignment effectiveness, topology-resolved assignment scope, credential type, subject allowlist and requested direction. The evaluator is deterministic: the caller supplies the evaluation instant and freshness assessment; it reads no clock and performs no I/O.
+
+The application boundary must resolve whether a facility-, space- or access-point-scoped assignment actually covers the requested access point using authoritative tenant-scoped topology. The resulting scope-match input is trusted application data, never a client assertion. A missing required input produces INDETERMINATE; stale context produces INDETERMINATE; known policy or authorization failures produce DENIED. Only a complete matching snapshot can produce GRANTED.
+
+This milestone intentionally evaluates a single policy. Multi-policy precedence/conflict handling, schedules and facility time zones, MFA verification assertions, anti-passback, emergency overrides, persistence and policy publication history require separate explicit designs. A grant is permission to request actuation, not proof of physical unlock or entry.
