@@ -1,0 +1,56 @@
+# Numou Access Control
+
+Numou Access Control is the physical access-control capability for the Numou ecosystem. It models facilities, spaces, access points, credentials, policies, authorization decisions, access devices, controllers and auditable access events.
+
+It is designed for standalone deployments, modular monoliths and distributed applications. It is not an ERP-only feature and does not replace Numou Identity or Numou Security.
+
+## Status
+
+**Milestone:** M0 — repository foundation and architecture baseline.  
+**Implementation status:** Architecture and ownership baseline only. No production hardware integration or access-decision runtime is claimed.
+
+## Ownership
+
+| Concern | Owner |
+|---|---|
+| Shared runtime, tenancy primitives and framework facilities | [Numou Core](https://github.com/andalus-ai/numu) |
+| People, organizations and canonical identity references | [numou-identity](https://github.com/andalus-ai/numou-identity) |
+| Digital authentication, application authorization and security primitives | [numou-security](https://github.com/andalus-ai/numou-security) |
+| Employment, worker lifecycle, shifts and assignments | [numou-workforce](https://github.com/andalus-ai/numou-workforce) |
+| Physical spaces, access points, credentials, physical access policy and decisions, devices, controllers and access history | **This repository** |
+
+This repository owns physical access decisions. It must not create a second person directory, general-purpose identity provider, workforce system or application RBAC engine.
+
+## Start here
+
+- [Agent and contributor instructions](AGENTS.md)
+- [Architecture overview](docs/architecture/OVERVIEW.md)
+- [Capability map and module boundaries](docs/architecture/CAPABILITY-MAP.md)
+- [Domain model](docs/architecture/DOMAIN-MODEL.md)
+- [Ecosystem integration contracts](docs/architecture/INTEGRATION-CONTRACTS.md)
+- [Security and privacy baseline](docs/security/SECURITY-AND-PRIVACY.md)
+- [M0 acceptance criteria](docs/roadmap/M0-REPOSITORY-FOUNDATION.md)
+- [ADR-0001: Physical access control ownership](docs/decisions/ADR-0001-physical-access-control-ownership.md)
+
+## Core principles
+
+1. Capability ownership: physical access invariants live here; adjacent capabilities are consumed through public contracts.
+2. Identity references, not identity duplication: people and organizations are referenced by stable identifiers and tenant context.
+3. Credential neutrality: cards, mobile credentials, QR/PIN and biometric verification are distinct credential methods behind explicit contracts.
+4. Hardware isolation: vendor SDKs, protocols, readers, controllers and locks belong in adapters, never in the domain model.
+5. Fail-safe behavior is policy-specific: offline and emergency behavior must be explicitly configured per site, door and risk class.
+6. Auditable decisions: grants, denials, overrides, revocations, synchronization and device-state changes need attributable records.
+7. Privacy by design: biometric templates should remain in appropriately protected systems where feasible; use opaque references and minimal verification assertions.
+8. Deployment neutrality: business rules must not depend on whether the capability runs in-process or remotely.
+
+## Planned capability areas
+
+Facility and space topology; access points; credential lifecycle; access assignments; policy and decision engine; readers and controllers; device state; visitor access; access events and audit; monitoring; provider integrations; offline authorization and synchronization.
+
+These are architectural capability areas, not a claim that implementation modules already exist.
+
+## Development
+
+Read AGENTS.md and the architecture documents before adding code. Inspect actual Numou Core and capability contracts before selecting dependencies or build versions. Do not invent artifact coordinates, APIs, protocols, device support or test results.
+
+M0 deliberately establishes ownership and contracts before selecting a production build topology or implementing vendor integrations.
