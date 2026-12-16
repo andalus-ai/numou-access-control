@@ -1,0 +1,66 @@
+# Domain Model
+
+## Physical topology
+
+Site → Building (optional) → Floor (optional) → Zone (nestable) → Space/Room → Access Point → entry/exit point, reader(s), controller association, lock/actuator and door/position sensor(s).
+
+A room is a space; a door is a physical boundary; an access point is a logical controlled interaction with that boundary. They are not interchangeable. A room can have multiple doors, a door can have entry and exit points, and one point may have multiple readers or verification factors.
+
+The model must also support gates, turnstiles, elevators, parking barriers and other controlled boundaries without forcing them into a room-only abstraction.
+
+## Principal and subject references
+
+An access subject is an external person, organization, service or other approved principal reference. The authoritative identity remains in its owning capability. A subject reference must be scoped by tenant and carry an explicit subject type and issuer/namespace where identifiers are not globally unique.
+
+A credential is assigned to a subject; it is not itself the person and must not become the canonical identity record.
+
+## Credential concepts
+
+Credential categories are extensible and must not be conflated:
+- Physical card/fob, including supported RFID/NFC technologies.
+- Mobile credential, for example NFC or BLE-based presentation.
+- QR credential, including single-use or time-bounded forms.
+- PIN/code credential.
+- Biometric verification reference/assertion (fingerprint, face, iris or other modality).
+- External credential reference managed by an integrated PACS.
+
+A credential lifecycle should model at least provisioned, active, suspended, revoked, expired and replaced. Exact transitions, reason codes and reactivation rules must be explicit. Secret material is never exposed in ordinary API responses or logs.
+
+Multi-factor requirements belong to policy and verification orchestration, not to a universal credential enum.
+
+## Access assignment
+
+An assignment links a subject reference to one or more credentials and a permitted scope, optionally constrained by schedule, purpose, sponsor, validity interval and approval state.
+
+Assignments must support revocation independently of the person's lifecycle. A single person may have several credentials, and one credential must not silently represent several subjects unless a specifically modeled shared-credential use case permits it with audit and risk controls.
+
+## Policy and decision
+
+Policy inputs can include tenant, site, zone, room and access point; subject and credential status; access assignment and validity interval; time zone and schedule window; required factors and verification result; direction and anti-passback state when configured; escort, occupancy or capacity constraints when explicitly enabled; threat state, emergency mode and site-specific override rules; policy version and data freshness.
+
+Policy evaluation must be deterministic for a fixed input snapshot and policy version. Return a decision outcome, stable reason codes, policy version, evaluation time and safe diagnostic metadata. Do not return secrets or unnecessary personal data.
+
+A grant is permission to request actuation; it is not evidence that the door unlocked or opened. Actuation command and physical observation have separate lifecycle and event records.
+
+## Device concepts
+
+Separate logical device identity from physical model/manufacturer and from provider adapter. Model reader, controller, lock/actuator, door sensor, gateway and biometric verifier as distinct roles. A single physical unit may implement multiple roles, but those capabilities must be explicit.
+
+Device state should distinguish desired configuration, last acknowledged configuration, observed state, connectivity/health and synchronization status. A reported state is not automatically authoritative.
+
+## Core invariants
+
+1. Every tenant-owned record and operation is tenant-scoped; cross-tenant references are rejected.
+2. A credential cannot be active for an assignment outside its validity or lifecycle state.
+3. Revocation and suspension are explicit, attributable and idempotent.
+4. An access decision is tied to a policy version and input snapshot/freshness metadata.
+5. A denied or indeterminate decision never becomes a grant due to missing data or an integration timeout.
+6. A controller acknowledgement is not equivalent to a confirmed physical door-open observation.
+7. Commands and external events are replay-safe and carry correlation/idempotency context.
+8. Emergency overrides are explicit, bounded, authorized, reasoned and auditable.
+9. Time-based policy uses an explicit facility/site time zone and well-defined daylight-saving behavior.
+10. Biometric templates and raw samples are not required in the central domain model.
+
+## Deferred domain decisions
+
+M1 must decide and document identifier strategy, topology cardinality, subject reference contract, credential uniqueness, policy composition/precedence, anti-passback semantics, occupancy integration, time source and retention requirements before persistence/API schemas are frozen.
