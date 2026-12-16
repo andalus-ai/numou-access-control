@@ -58,6 +58,16 @@ Separate logical device identity from physical model/manufacturer and from provi
 
 Device state should distinguish desired configuration, last acknowledged configuration, observed state, connectivity/health and synchronization status. A reported state is not automatically authoritative.
 
+## Device registration and reader association
+
+A registered physical device has a stable access-device identifier, facility scope, administrative lifecycle and an explicit set of capabilities. Capabilities include reader, controller, lock actuator, door sensor, gateway and biometric verifier. A single physical unit may expose several roles, but those roles are declared individually rather than inferred from its product name.
+
+Reader-capable devices declare one or more presentation modes (card, NFC, BLE, QR, PIN, mobile credential or biometric assertion). Non-reader devices cannot declare reader presentation modes. A biometric assertion is a verification result/reference; raw biometric samples and templates are not part of this model.
+
+A reader attachment links a reader-capable device to an access point and records its logical position (entry side, exit side or shared). Multiple readers may attach to one access point. Attachment creation checks facility equality and endpoint lifecycle; the application transaction must additionally enforce tenant scope, authoritative existence, caller authorization and any uniqueness rules.
+
+Device administrative lifecycle (draft/active/suspended/retired) is distinct from operational observation (online/offline/degraded/fault/unknown). Connectivity is time-sensitive telemetry and requires source, observation time and freshness semantics before it can drive operational decisions. Registration does not prove device authenticity, secure-channel establishment or protocol compatibility.
+
 ## Core invariants
 
 1. Every tenant-owned record and operation is tenant-scoped; cross-tenant references are rejected.
