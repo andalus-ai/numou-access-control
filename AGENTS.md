@@ -56,6 +56,9 @@ These instructions apply to human contributors and AI coding agents.
 
 ## Testing and verification
 
+- For schedule evaluation, always use the authoritative facility IANA time zone and an explicit evaluation instant; never use host, browser, reader or user-default time zones.
+- Test half-open window boundaries, overnight windows, closed-date precedence, DST gaps and overlaps, and missing/mismatched facility time-zone configuration. Document the selected ambiguity semantics.
+
 - Unit-test domain invariants and state transitions without hardware or infrastructure.
 - Test policy evaluation with allow, deny, expiry, schedule, zone, anti-passback (when enabled), tenant isolation and emergency/override cases.
 - Contract-test provider SPIs and adapters; use simulators or deterministic fakes where appropriate.
