@@ -113,6 +113,8 @@ class AccessPolicyEvaluatorTest {
             VerificationMethod.PIN, VerificationResult.VERIFIED, NOW.minusSeconds(2), NOW.plusSeconds(30));
         VerificationContext context = new VerificationContext(attempt, java.util.List.of(card, pin), true);
         assertEquals(AccessDecisionOutcome.GRANTED, evaluator.evaluate(policy, f.input(), context).outcome());
+        assertEquals(AccessDecisionOutcome.INDETERMINATE, evaluator.evaluate(policy, f.input(),
+            new VerificationContext(attempt, java.util.List.of(card), true, false)).outcome());
         assertEquals(AccessDecisionReasonCode.MFA_ATTEMPT_MISMATCH,
             evaluator.evaluate(policy, f.input(), new VerificationContext(AccessAttemptId.generate(),
                 java.util.List.of(card, pin), true)).reasonCode());
