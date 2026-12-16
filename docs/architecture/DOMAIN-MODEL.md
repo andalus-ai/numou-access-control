@@ -163,3 +163,14 @@ Verification evidence is an assertion from a trusted verifier, not a credential 
 The evaluator rejects untrusted, replay-marked, duplicate-in-context, mismatched, future-dated and expired evidence. Missing evidence or unavailable verification produces INDETERMINATE; an explicit failed verification or unsatisfied factor expression produces DENIED. Durable anti-replay is an application/persistence responsibility: assertion identifiers or provider nonces must be consumed atomically under tenant scope, including concurrent requests and retries. The domain evaluator alone cannot guarantee one-time use.
 
 No raw PIN, card authenticator, biometric sample/template, private key, OTP or reusable challenge response belongs in this domain. Biometric verification is represented only as a trusted verifier assertion.
+
+
+## Actuation requests, controller acknowledgements and physical observations
+
+A granted decision audit may be used to create an immutable AccessActuationRequest. The request is tenant-scoped, references the exact decision audit, access point and selected controller, and carries the decision's correlation and idempotency keys. The initial command vocabulary intentionally models only RELEASE_ACCESS; a request is an intent to dispatch, not a successful unlock and not a statement about fail-safe/fail-secure hardware behavior.
+
+A ControllerAcknowledgement is a separate normalized controller fact. Its provider event reference, request, tenant, controller, outcome, correlation ID, controller event time and platform receipt time are retained separately. An ACCEPTED response means only that the controller accepted the command according to its adapter contract. It does not prove lock movement, door opening or passage. Adapters must normalize vendor payloads before constructing this domain fact; raw vendor payloads and secrets do not belong here.
+
+An AccessPointObservation is a separate sensor-reported snapshot. Lock actuator state and door contact state are independent values and may each be UNKNOWN. Source device, access point, source event time and platform receipt time are explicit. Application orchestration must validate that the source device is authorized and capable of reporting the relevant signal, and must apply freshness, ordering and duplicate-event rules when building operational projections.
+
+The domain records do not provide durable idempotency, outbox/inbox delivery, retries, timeout scheduling, event deduplication or a trusted device channel. Those guarantees belong to tenant-scoped application and persistence boundaries. Late or reordered controller events must remain representable; projections must not let an older observation silently overwrite a newer one. Door-open state is not evidence that a person crossed the threshold. Confirmed passage, occupancy and anti-passback require separate, explicit sensor/evidence contracts.
