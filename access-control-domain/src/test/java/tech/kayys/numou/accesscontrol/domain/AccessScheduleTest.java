@@ -29,14 +29,14 @@ class AccessScheduleTest {
         assertFalse(schedule.isAllowedAt(Instant.parse("2026-06-05T19:00:00Z"), jakarta));
     }
 
-    @Test void closedDateOverridesWeeklyAndOvernightWindows() {
+    @Test void overnightWindowDoesNotLeakIntoMorningWithoutPreviousDayRule() {\n        AccessSchedule schedule = AccessSchedule.of(\n            Map.of(DayOfWeek.TUESDAY, List.of(new LocalTimeWindow(LocalTime.of(22, 0), LocalTime.of(2, 0)))),\n            Set.of());\n        assertFalse(schedule.isAllowedAt(Instant.parse("2026-06-02T01:00:00Z"), ZoneId.of("Asia/Jakarta")));\n    }\n\n    @Test void closedDateOverridesWeeklyAndOvernightWindows() {
         LocalDate holiday = LocalDate.of(2026, 6, 8);
         AccessSchedule schedule = AccessSchedule.of(
             Map.of(DayOfWeek.SUNDAY, List.of(new LocalTimeWindow(LocalTime.of(22, 0), LocalTime.of(2, 0))),
                    DayOfWeek.MONDAY, List.of(new LocalTimeWindow(LocalTime.of(9, 0), LocalTime.of(17, 0)))),
             Set.of(holiday));
         ZoneId jakarta = ZoneId.of("Asia/Jakarta");
-        assertFalse(schedule.isAllowedAt(Instant.parse("2026-06-08T01:00:00Z"), jakarta));
+        assertFalse(schedule.isAllowedAt(Instant.parse("2026-06-07T18:00:00Z"), jakarta));
         assertFalse(schedule.isAllowedAt(Instant.parse("2026-06-08T04:00:00Z"), jakarta));
     }
 
@@ -77,7 +77,7 @@ class AccessScheduleTest {
             Map.of(DayOfWeek.MONDAY, List.of(new LocalTimeWindow(LocalTime.of(8, 0), LocalTime.of(10, 0)))),
             Set.of());
         AccessPolicy policy = AccessPolicy.activeScheduled(tenant, point.id(), 4, now.minusSeconds(10),
-            now.plusSeconds(3600), Set.of(CredentialType.PHYSICAL_CARD), Set.of(AccessDirection.ENTRY),
+            now.plusSeconds(86400), Set.of(CredentialType.PHYSICAL_CARD), Set.of(AccessDirection.ENTRY),
             Set.of(subject), schedule);
         AccessPolicyEvaluator evaluator = new AccessPolicyEvaluator();
 
