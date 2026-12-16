@@ -22,11 +22,13 @@ public final class AccessPolicy {
     private final Set<CredentialType> allowedCredentialTypes;
     private final Set<AccessDirection> allowedDirections;
     private final Set<AccessSubjectRef> allowedSubjects;
+    private final AccessSchedule schedule;
 
     private AccessPolicy(AccessPolicyId id, TenantId tenantId, AccessPointId accessPointId,
                          int version, AccessPolicyStatus status, Instant validFrom,
                          Instant expiresAt, Set<CredentialType> allowedCredentialTypes,
-                         Set<AccessDirection> allowedDirections, Set<AccessSubjectRef> allowedSubjects) {
+                         Set<AccessDirection> allowedDirections, Set<AccessSubjectRef> allowedSubjects,
+                         AccessSchedule schedule) {
         this.id = Objects.requireNonNull(id, "Policy id must not be null");
         this.tenantId = Objects.requireNonNull(tenantId, "Tenant id must not be null");
         this.accessPointId = Objects.requireNonNull(accessPointId, "Access point id must not be null");
@@ -41,6 +43,7 @@ public final class AccessPolicy {
         this.allowedCredentialTypes = immutableNonEmpty(allowedCredentialTypes, "credential types");
         this.allowedDirections = immutableNonEmpty(allowedDirections, "directions");
         this.allowedSubjects = Set.copyOf(Objects.requireNonNull(allowedSubjects, "Allowed subjects must not be null"));
+        this.schedule = schedule;
     }
 
     public static AccessPolicy active(AccessPolicyId id, TenantId tenantId, AccessPointId accessPointId,
@@ -49,7 +52,7 @@ public final class AccessPolicy {
                                       Set<AccessDirection> allowedDirections,
                                       Set<AccessSubjectRef> allowedSubjects) {
         return new AccessPolicy(id, tenantId, accessPointId, version, AccessPolicyStatus.ACTIVE,
-            validFrom, expiresAt, allowedCredentialTypes, allowedDirections, allowedSubjects);
+            validFrom, expiresAt, allowedCredentialTypes, allowedDirections, allowedSubjects, null);
     }
 
     public static AccessPolicy active(TenantId tenantId, AccessPointId accessPointId, int version,
@@ -59,6 +62,27 @@ public final class AccessPolicy {
                                       Set<AccessSubjectRef> allowedSubjects) {
         return active(AccessPolicyId.generate(), tenantId, accessPointId, version, validFrom,
             expiresAt, allowedCredentialTypes, allowedDirections, allowedSubjects);
+    }
+
+    public static AccessPolicy activeScheduled(AccessPolicyId id, TenantId tenantId, AccessPointId accessPointId,
+                                               int version, Instant validFrom, Instant expiresAt,
+                                               Set<CredentialType> allowedCredentialTypes,
+                                               Set<AccessDirection> allowedDirections,
+                                               Set<AccessSubjectRef> allowedSubjects,
+                                               AccessSchedule schedule) {
+        return new AccessPolicy(id, tenantId, accessPointId, version, AccessPolicyStatus.ACTIVE,
+            validFrom, expiresAt, allowedCredentialTypes, allowedDirections, allowedSubjects,
+            Objects.requireNonNull(schedule, "Schedule must not be null"));
+    }
+
+    public static AccessPolicy activeScheduled(TenantId tenantId, AccessPointId accessPointId, int version,
+                                               Instant validFrom, Instant expiresAt,
+                                               Set<CredentialType> allowedCredentialTypes,
+                                               Set<AccessDirection> allowedDirections,
+                                               Set<AccessSubjectRef> allowedSubjects,
+                                               AccessSchedule schedule) {
+        return activeScheduled(AccessPolicyId.generate(), tenantId, accessPointId, version, validFrom,
+            expiresAt, allowedCredentialTypes, allowedDirections, allowedSubjects, schedule);
     }
 
     public AccessPolicy disabled() {
@@ -77,6 +101,7 @@ public final class AccessPolicy {
     public Set<AccessDirection> allowedDirections() { return allowedDirections; }
     /** Empty means any subject; non-empty is an explicit allowlist. */
     public Set<AccessSubjectRef> allowedSubjects() { return allowedSubjects; }
+    public AccessSchedule schedule() { return schedule; }
 
     private static <T> Set<T> immutableNonEmpty(Set<T> values, String label) {
         Set<T> copy = Set.copyOf(Objects.requireNonNull(values, label + " must not be null"));
