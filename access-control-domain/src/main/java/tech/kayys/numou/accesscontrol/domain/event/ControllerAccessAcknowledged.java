@@ -26,7 +26,7 @@ public record ControllerAccessAcknowledged(
     /** Provider event identity is stable across redelivery of the same controller acknowledgement. */
     public static ControllerAccessAcknowledged from(ControllerAcknowledgement acknowledgement) {
         Objects.requireNonNull(acknowledgement);
-        UUID id = UUID.nameUUIDFromBytes((acknowledgement.tenantId() + ":"
+        UUID id = UUID.nameUUIDFromBytes((TYPE + ":" + acknowledgement.tenantId() + ":"
             + acknowledgement.controllerDeviceId() + ":" + acknowledgement.providerEventRef())
             .getBytes(StandardCharsets.UTF_8));
         return new ControllerAccessAcknowledged(id, acknowledgement.tenantId().value(),
