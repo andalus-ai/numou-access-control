@@ -6,8 +6,8 @@ It is designed for standalone deployments, modular monoliths and distributed app
 
 ## Status
 
-**Milestone:** M1.16 — Transactional inbound event processing.  
-**Implementation status:** Domain contracts, application decision orchestration, PostgreSQL audit/idempotency persistence, shared transactional outbox integration and a lease-based shared-inbox inbound coordinator are present. Concrete trusted device handlers, PostgreSQL recovery/concurrency tests, Maven verification, host runtime wiring and production hardware integration remain outstanding.
+**Milestone:** M1.18 — Transaction-bound inbound event processing (dependent on Numou Core PR #2201).  
+**Implementation status:** Domain contracts, application decision orchestration, PostgreSQL audit/idempotency persistence, shared transactional outbox integration and a lease-based shared-inbox inbound coordinator are present. The transaction-bound JDBC processing path and PostgreSQL commit/rollback test are added. Core PR #2201 must merge before this branch can compile against the new SPI. Concrete trusted device handlers, device authentication, Maven/CI verification, host runtime wiring and production hardware integration remain outstanding.
 
 ## Ownership
 
