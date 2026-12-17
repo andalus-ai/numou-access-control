@@ -6,8 +6,8 @@ It is designed for standalone deployments, modular monoliths and distributed app
 
 ## Status
 
-**Milestone:** M1.13 — application decision orchestration and audit boundary.  
-**Implementation status:** Framework-free domain model, deterministic policy evaluator, versioned lifecycle event contracts and framework-neutral application decision use case are implemented with unit tests. Concrete persistence, durable cross-instance idempotency, runtime outbox/inbox wiring, production hardware integration and end-to-end access execution are not yet claimed.
+**Milestone:** M1.14 — PostgreSQL decision audit persistence and transactional idempotency.  
+**Implementation status:** Framework-free domain model, versioned lifecycle events, application decision orchestration and a JDBC PostgreSQL audit/idempotency adapter are present. The adapter uses Numou Core's shared `platform_idempotency` table and enforces tenant RLS for decision audits. PostgreSQL integration tests, shared outbox publication, inbox consumers, production hardware integration and end-to-end access execution are not yet verified.
 
 ## Ownership
 
