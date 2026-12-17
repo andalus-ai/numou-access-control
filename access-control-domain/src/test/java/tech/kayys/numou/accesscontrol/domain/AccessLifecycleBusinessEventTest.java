@@ -35,6 +35,7 @@ class AccessLifecycleBusinessEventTest {
         assertEquals(acknowledgement.receivedAt(), event.receivedAt());
         assertEquals("ACCEPTED", event.outcome());
         assertEquals(EventVersion.V1, event.eventVersion());
+        assertEquals(event.eventId(), ControllerAccessAcknowledged.from(acknowledgement).eventId());
     }
 
     @Test void sensorEventPreservesUnknownAndIndependentStates() {
@@ -46,6 +47,7 @@ class AccessLifecycleBusinessEventTest {
         assertEquals("OPEN", event.doorState());
         assertEquals(OCCURRED, event.occurredAt());
         assertEquals(RECEIVED, event.receivedAt());
+        assertEquals(event.eventId(), AccessPointStateObserved.from(observation).eventId());
     }
 
     @Test void rejectsInvalidEventContractPayload() {
