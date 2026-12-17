@@ -32,7 +32,7 @@ public final class JdbcAccessDecisionAuditRepository implements AccessDecisionAu
                 """)) {
             insert.setString(1, scope);
             insert.setString(2, idempotencyKey);
-            if (insert.executeUpdate() == 1) return IdempotencyClaim.claimed();
+            if (insert.executeUpdate() == 1) return IdempotencyClaim.newClaim();
         } catch (SQLException failure) {
             throw persistenceFailure("claim idempotency key", failure);
         }
@@ -50,7 +50,7 @@ public final class JdbcAccessDecisionAuditRepository implements AccessDecisionAu
                 }
                 AccessDecisionAudit audit = findById(tenantId, UUID.fromString(resultRef))
                     .orElseThrow(() -> new IllegalStateException("Idempotency result points to a missing decision audit"));
-                return IdempotencyClaim.existing(audit);
+                return IdempotencyClaim.replay(audit);
             }
         } catch (SQLException | IllegalArgumentException failure) {
             throw persistenceFailure("load idempotent decision result", failure);
