@@ -130,3 +130,13 @@ A non-trivial PR must state the problem and evidence; owning capability and boun
 - Keep the blocking JDBC transaction on a worker thread, never a reactive event-loop thread.
 - Lease acquisition remains outside the domain transaction. Preserve at-least-once semantics, token fencing and unique tenant/event receipts; do not claim exactly-once delivery.
 - Do not enable production device ingestion until trusted device authentication, tenant/object validation, source ordering and PostgreSQL recovery/concurrency tests are implemented.
+
+
+## Device trust and inbound authentication
+
+- Keep `AccessDeviceStatus` (administrative lifecycle), `DeviceOperationalState` (health/connectivity), and `DeviceTrustStatus` (cryptographic trust) separate.
+- Store only public-key fingerprints and opaque protected key references in this capability. Never persist private keys, shared secrets, raw card data, PINs or biometric templates.
+- Resolve devices only under the trusted tenant context. A payload tenant/device field is not an authenticated principal.
+- Verify signatures over canonical, versioned event bytes using a protected KMS/HSM/device-key adapter; do not implement cryptography in domain code.
+- Enforce proof-of-possession during enrollment, operator authorization, one-time challenge expiry, key rotation/revocation, nonce/sequence replay protection and transactional event receipts before production ingestion.
+- Do not enable production ingestion with only a registry row or ACTIVE trust flag; require a concrete verifier and authenticated principal binding.
