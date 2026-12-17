@@ -39,6 +39,7 @@ This repository owns physical access decisions. It must not create a second pers
 - [M1.13 — Application decision orchestration](docs/roadmap/M1.13-APPLICATION-DECISION-ORCHESTRATION.md)
 - [M1.14 — PostgreSQL audit persistence and transactional idempotency](docs/roadmap/M1.14-POSTGRES-PERSISTENCE-AND-IDEMPOTENCY.md)\n- [M1.15 — Transactional outbox and event publication](docs/roadmap/M1.15-TRANSACTIONAL-OUTBOX-AND-EVENT-PUBLICATION.md)
 - [M1.16 — Transactional inbound event processing](docs/roadmap/M1.16-TRANSACTIONAL-INBOUND-EVENT-PROCESSING.md)
+- [M1.16 — Transactional inbound event processing](docs/roadmap/M1.16-TRANSACTIONAL-INBOUND-EVENT-PROCESSING.md)
 - [ADR-0001: Physical access control ownership](docs/decisions/ADR-0001-physical-access-control-ownership.md)
 
 ## Core principles
