@@ -40,6 +40,9 @@ public final class JdbcAccessControlUnitOfWork implements AccessDecisionTransact
                 T result = work.get();
                 connection.commit();
                 return result;
+            } catch (SQLException failure) {
+                rollback(connection, failure);
+                throw new IllegalStateException("Access-control transaction failed", failure);
             } catch (RuntimeException | Error failure) {
                 rollback(connection, failure);
                 throw failure;
