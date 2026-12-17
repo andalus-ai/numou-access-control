@@ -1,13 +1,10 @@
 package tech.kayys.numou.accesscontrol.application.port;
 
+import tech.kayys.numou.foundation.domain.tenant.TenantId;
 import java.util.function.Supplier;
 
-/**
- * Executes the enclosed decision/audit operation atomically.
- * Production adapters must bind this to the same transaction used by the
- * audit repository and any future shared Numou outbox append.
- */
+/** Tenant-scoped transaction boundary for one decision use case. */
 @FunctionalInterface
 public interface AccessDecisionTransaction {
-    <T> T execute(Supplier<T> work);
+    <T> T execute(TenantId tenantId, Supplier<T> work);
 }
