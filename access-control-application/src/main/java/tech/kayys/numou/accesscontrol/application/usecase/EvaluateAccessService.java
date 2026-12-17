@@ -9,21 +9,15 @@ import tech.kayys.numou.accesscontrol.domain.AccessDecisionAuditId;
 import tech.kayys.numou.accesscontrol.domain.AccessPolicyEvaluator;
 import java.util.Objects;
 
-/**
- * Application use case for a single access evaluation. Context resolution,
- * idempotency lookup, evaluation and immutable audit append execute in one
- * transaction. It deliberately does not dispatch hardware commands.
- */
+/** Orchestrates tenant-scoped evaluation, durable idempotency and audit append. */
 public final class EvaluateAccessService {
     private final AccessEvaluationContextResolver contextResolver;
     private final AccessDecisionAuditRepository auditRepository;
     private final AccessDecisionTransaction transaction;
     private final AccessPolicyEvaluator evaluator;
 
-    public EvaluateAccessService(
-            AccessEvaluationContextResolver contextResolver,
-            AccessDecisionAuditRepository auditRepository,
-            AccessDecisionTransaction transaction,
+    public EvaluateAccessService(AccessEvaluationContextResolver contextResolver,
+            AccessDecisionAuditRepository auditRepository, AccessDecisionTransaction transaction,
             AccessPolicyEvaluator evaluator) {
         this.contextResolver = Objects.requireNonNull(contextResolver);
         this.auditRepository = Objects.requireNonNull(auditRepository);
@@ -33,10 +27,10 @@ public final class EvaluateAccessService {
 
     public AccessDecisionAudit evaluate(EvaluateAccessCommand command) {
         Objects.requireNonNull(command, "Command must not be null");
-        return transaction.execute(() -> {
-            var existing = auditRepository.findByIdempotencyKey(command.tenantId(), command.idempotencyKey());
-            if (existing.isPresent()) {
-                AccessDecisionAudit audit = existing.get();
+        return transaction.execute(command.tenantId(), () -> {
+            var claim = auditRepository.claimOrFind(command.tenantId(), command.idempotencyKey());
+            if (!claim.claimed()) {
+                AccessDecisionAudit audit = claim.existing().orElseThrow();
                 if (!audit.correlationId().equals(command.correlationId())) {
                     throw new IllegalStateException("Idempotency key was already used with a different correlation id");
                 }
@@ -57,11 +51,10 @@ public final class EvaluateAccessService {
                 throw new IllegalStateException("Resolved policy does not match command policy");
             }
 
-            AccessDecision decision = evaluator.evaluate(
-                resolved.policy(), resolved.input(), resolved.verificationContext());
-            AccessDecisionAudit audit = AccessDecisionAudit.from(
-                AccessDecisionAuditId.generate(), decision, resolved.input(),
-                command.correlationId(), command.idempotencyKey(),
+            AccessDecision decision = evaluator.evaluate(resolved.policy(), resolved.input(),
+                resolved.verificationContext());
+            AccessDecisionAudit audit = AccessDecisionAudit.from(AccessDecisionAuditId.generate(),
+                decision, resolved.input(), command.correlationId(), command.idempotencyKey(),
                 resolved.contextSnapshotRef(), resolved.scopeEvidenceRef());
             auditRepository.append(audit);
             return audit;
