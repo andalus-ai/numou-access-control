@@ -3,6 +3,7 @@ package tech.kayys.numou.accesscontrol.domain.event;
 import tech.kayys.numou.accesscontrol.domain.AccessPointObservation;
 import tech.kayys.numou.event.domain.BusinessEvent;
 import tech.kayys.numou.event.domain.valueobject.EventVersion;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
@@ -22,9 +23,13 @@ public record AccessPointStateObserved(
         Objects.requireNonNull(occurredAt); Objects.requireNonNull(receivedAt);
         if (receivedAt.isBefore(occurredAt)) throw new IllegalArgumentException("Receipt precedes observation time");
     }
+    /** Provider event identity is stable across redelivery of the same sensor observation. */
     public static AccessPointStateObserved from(AccessPointObservation observation) {
         Objects.requireNonNull(observation);
-        return new AccessPointStateObserved(UUID.randomUUID(), observation.tenantId().value(),
+        UUID id = UUID.nameUUIDFromBytes((observation.tenantId() + ":"
+            + observation.sourceDeviceId() + ":" + observation.providerEventRef())
+            .getBytes(StandardCharsets.UTF_8));
+        return new AccessPointStateObserved(id, observation.tenantId().value(),
             observation.accessPointId().value(), observation.sourceDeviceId().value(),
             observation.providerEventRef(), observation.lockState().name(), observation.doorState().name(),
             observation.observedAt(), observation.receivedAt());
