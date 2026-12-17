@@ -6,8 +6,8 @@ It is designed for standalone deployments, modular monoliths and distributed app
 
 ## Status
 
-**Milestone:** M1.18 — Transaction-bound inbound event processing (dependent on Numou Core PR #2201).  
-**Implementation status:** Domain contracts, application decision orchestration, PostgreSQL audit/idempotency persistence, shared transactional outbox integration and a lease-based shared-inbox inbound coordinator are present. The transaction-bound JDBC processing path and PostgreSQL commit/rollback test are added. Core PR #2201 must merge before this branch can compile against the new SPI. Concrete trusted device handlers, device authentication, Maven/CI verification, host runtime wiring and production hardware integration remain outstanding.
+**Milestone:** M1.19 — Trusted device identity and key lifecycle (built on M1.18).  
+**Implementation status:** Adds immutable per-device key-generation trust metadata, opaque external key references, public SHA-256 fingerprints, validity windows and explicit pending/trusted/suspended/revoked states. This is a domain contract only: cryptographic verification, tenant-scoped persistence, atomic rotation, enrollment workflows, runtime wiring and production ingestion remain outstanding. M1.18 depends on Numou Core PR #2201.
 
 ## Ownership
 
@@ -39,7 +39,8 @@ This repository owns physical access decisions. It must not create a second pers
 - [M1.13 — Application decision orchestration](docs/roadmap/M1.13-APPLICATION-DECISION-ORCHESTRATION.md)
 - [M1.14 — PostgreSQL audit persistence and transactional idempotency](docs/roadmap/M1.14-POSTGRES-PERSISTENCE-AND-IDEMPOTENCY.md)\n- [M1.15 — Transactional outbox and event publication](docs/roadmap/M1.15-TRANSACTIONAL-OUTBOX-AND-EVENT-PUBLICATION.md)
 - [M1.16 — Transactional inbound event processing](docs/roadmap/M1.16-TRANSACTIONAL-INBOUND-EVENT-PROCESSING.md)
-- [M1.16 — Transactional inbound event processing](docs/roadmap/M1.16-TRANSACTIONAL-INBOUND-EVENT-PROCESSING.md)
+- [M1.18 — Transaction-bound inbound processing](docs/roadmap/M1.18-TRANSACTION-BOUND-INBOUND-PROCESSING.md)
+- [M1.19 — Trusted device identity and key lifecycle](docs/roadmap/M1.19-TRUSTED-DEVICE-IDENTITY-AND-KEY-LIFECYCLE.md)
 - [ADR-0001: Physical access control ownership](docs/decisions/ADR-0001-physical-access-control-ownership.md)
 
 ## Core principles
@@ -64,3 +65,6 @@ These are architectural capability areas, not a claim that implementation module
 Read AGENTS.md and the architecture documents before adding code. Inspect actual Numou Core and capability contracts before selecting dependencies or build versions. Reuse the shared event envelope, reliability ports, serializer, outbox schema, inbox and relay. Never add a capability-local outbox or relay. Do not invent artifact coordinates, APIs, protocols, device support or test results.
 
 M0 deliberately establishes ownership and contracts before selecting a production build topology or implementing vendor integrations.
+## Device trust boundary
+
+AccessDevice remains the logical device registration and administrative lifecycle. DeviceTrustBinding represents one public-key identity generation for that device. It stores only an opaque external key reference and a public SHA-256 fingerprint; private keys, symmetric secrets, certificate blobs and biometric data stay outside this domain. A TRUSTED binding is necessary but not sufficient to accept an inbound event: a trusted adapter must verify the presented proof and bind it to trusted tenant/device scope. Persistence must make rotation and revocation atomic. No production event ingestion is enabled by this domain contract alone.
