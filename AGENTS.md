@@ -54,6 +54,10 @@ These instructions apply to human contributors and AI coding agents.
 - Carry tenant, actor/service principal, correlation, causation and idempotency context across relevant commands and events.
 - Version public API and event contracts. Prefer additive evolution and document breaking changes.
 - Use durable outbox/inbox or equivalent patterns when delivery reliability requires them; never claim exactly-once delivery without evidence.
+- Reuse Numou Core's published numou-event-domain and numou-reliability contracts for BusinessEvent/EventEnvelope, outbox, inbox, idempotency, relay and consumer processing. Never add Access Control-local copies of those facilities.
+- For the current shared InboxStorePort API, qualify event deduplication keys with tenant identity using AccessEventInboxKey; validate envelope tenant metadata independently before handler execution.
+- Append outbound events to the shared outbox in the same transaction as the originating access-state change. Keep inbound business effects and inbox completion transactionally coordinated, using shared claim-token fencing.
+- Treat event delivery as at-least-once; consumers and projections must be idempotent. Preserve source occurrence and platform receipt timestamps, and prevent stale observations from overwriting newer projections.
 - Separate authoritative state from projections, telemetry and device-reported observations.
 - Keep access decision history append-only or otherwise tamper-evident according to the approved history design. Corrections should be new facts, not silent rewrites.
 - Never expose cross-tenant identifiers or query results.
