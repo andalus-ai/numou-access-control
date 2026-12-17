@@ -6,5 +6,5 @@
   <name>Numou Access Control</name><description>Composable physical access-control domain capability.</description>
   <properties><maven.compiler.release>21</maven.compiler.release></properties>
   <repositories><repository><id>github-numou</id><name>Numou Core Packages</name><url>https://maven.pkg.github.com/andalus-ai/numu</url><releases><enabled>true</enabled></releases><snapshots><enabled>true</enabled></snapshots></repository></repositories>
-  <modules><module>access-control-domain</module></modules>
+  <modules><module>access-control-domain</module><module>access-control-application</module></modules>
 </project>
