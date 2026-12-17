@@ -120,3 +120,23 @@ A non-trivial PR must state the problem and evidence; owning capability and boun
 - Use lease-token-fenced markHandled and release claims on handler failure. Treat failed lease completion as retryable.
 - Never infer door opening, person passage or entry from a controller acknowledgement. Sensor state remains independent evidence.
 - Do not enable production ingestion until concrete trusted device handlers and PostgreSQL recovery/concurrency tests are present.
+
+
+## Transaction-bound inbound event processing
+
+- For JDBC inbound consumers, use `ProcessAccessInboundEventJdbc` with the shared Core `JdbcInboxCompletionPort`; do not call reactive `InboxStorePort.markHandled` after committing domain state.
+- Domain receipt/effect and inbox handled transition must use the same caller-owned connection and tenant-scoped transaction.
+- Concrete `JdbcAccessInboundEventHandler` implementations must use the supplied connection only; never acquire another connection, commit, or roll back.
+- Keep the blocking JDBC transaction on a worker thread, never a reactive event-loop thread.
+- Lease acquisition remains outside the domain transaction. Preserve at-least-once semantics, token fencing and unique tenant/event receipts; do not claim exactly-once delivery.
+- Do not enable production device ingestion until trusted device authentication, tenant/object validation, source ordering and PostgreSQL recovery/concurrency tests are implemented.
+
+
+## Device trust and inbound authentication
+
+- Keep `AccessDeviceStatus` (administrative lifecycle), `DeviceOperationalState` (health/connectivity), and `DeviceTrustStatus` (cryptographic trust) separate.
+- Store only public-key fingerprints and opaque protected key references in this capability. Never persist private keys, shared secrets, raw card data, PINs or biometric templates.
+- Resolve devices only under the trusted tenant context. A payload tenant/device field is not an authenticated principal.
+- Verify signatures over canonical, versioned event bytes using a protected KMS/HSM/device-key adapter; do not implement cryptography in domain code.
+- Enforce proof-of-possession during enrollment, operator authorization, one-time challenge expiry, key rotation/revocation, nonce/sequence replay protection and transactional event receipts before production ingestion.
+- Do not enable production ingestion with only a registry row or ACTIVE trust flag; require a concrete verifier and authenticated principal binding.
