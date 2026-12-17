@@ -99,3 +99,13 @@ These instructions apply to human contributors and AI coding agents.
 ## Pull request checklist
 
 A non-trivial PR must state the problem and evidence; owning capability and boundary rationale; domain/API/event/data/dependency changes; threat, privacy, physical-safety and tenant-isolation implications; tests and CI evidence; migration, rollback, operational and compatibility implications; and remaining risks.
+
+## Transactional event publication (M1.15)
+- Publish public business events only through Numou Core's shared EventEnvelope, EventTypeRegistry, JsonEventSerializer and reliability outbox contracts.
+- The application depends on the shared reliability API, not the Core PostgreSQL implementation. The PostgreSQL adapter depends on the published reliability SPI and receives a host-provided JdbcOutboxAppendPort.
+- Append through the active JdbcAccessControlUnitOfWork connection. Never open a second connection, commit independently, publish directly to a broker from a use case, or add a local outbox/relay/schema.
+- An outbox append failure must fail the complete use-case transaction. An idempotency replay must not emit a new event.
+- Register every enabled public Access Control event class in the host EventTypeRegistry. Unknown event types must fail visibly.
+- Keep event IDs stable for the same immutable fact. Decision-recorded event ID equals audit ID; controller/sensor event IDs derive from tenant + source device + provider event reference.
+- Delivery is at-least-once. Consumers must use shared inbox/idempotency facilities. Never claim exactly-once delivery.
+- A decision event is not evidence of actuation or entry. Keep controller acknowledgement and sensor observation separate.

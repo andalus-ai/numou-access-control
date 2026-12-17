@@ -84,3 +84,12 @@ Use Numou Core's existing numou-event-domain and numou-reliability capabilities.
 The current shared InboxStorePort takes a single eventId string and does not accept tenantId separately. Access Control therefore supplies AccessEventInboxKey.storageKey(), a stable tenant UUID + event UUID composite key, rather than a bare event UUID. The event envelope tenant is still independently validated before handler execution. Idempotency keys must similarly be scoped with tenant and operation identity.
 
 Outbox append must occur in the same transaction as the originating access state change. Inbox business effects and completion must be transactionally coordinated where possible, using the shared lease/token fencing contract. Delivery is at-least-once; all handlers and projections must remain idempotent. M1.14 adds a JDBC audit adapter that claims caller idempotency through the shared `platform_idempotency` table and appends decision audit rows in one tenant-scoped database transaction. It does not yet publish decision/actuation events through the shared outbox, implement inbox consumers, or run the shared relay/lease workers. The host must apply Numou Core reliability migration V100 (which creates `platform_idempotency`) before using this adapter.
+
+
+## Transactional outbox publication (M1.15)
+
+Decision evaluation writes the immutable audit, completes the shared platform idempotency claim and appends AccessDecisionRecorded to Numou Core's canonical platform_outbox through JdbcOutboxAppendPort. The appender receives the connection owned by JdbcAccessControlUnitOfWork; it does not own transaction lifecycle. An append failure rolls back the audit and idempotency completion with the decision transaction. A replay returns the original audit and emits no new event.
+
+The host registers AccessDecisionRecorded, AccessActuationRequested, ControllerAccessAcknowledged and AccessPointStateObserved in Core's EventTypeRegistry when their producers are enabled, and supplies the shared JSON serializer and relay. The host applies Core reliability migrations V100–V102. Access Control does not create an outbox table, serializer, relay or broker publisher.
+
+The decision-recorded event means only that an authorization decision was durably recorded. It does not mean a controller received a command, a lock moved, a door opened or a person entered. Controller acknowledgement and sensor observation remain distinct events. Delivery is at-least-once; consumers must deduplicate through shared inbox/idempotency contracts.
