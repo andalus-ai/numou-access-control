@@ -6,7 +6,7 @@ import tech.kayys.numou.foundation.domain.tenant.TenantId;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
-import java.time.Instant;
+import java.sql.Timestamp;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -80,7 +80,7 @@ public final class JdbcAccessDecisionAuditRepository implements AccessDecisionAu
             setUuid(insert, i++, audit.accessPointId() == null ? null : audit.accessPointId().value());
             insert.setString(i++, audit.outcome().name());
             insert.setString(i++, audit.reasonCode().name());
-            insert.setObject(i++, audit.evaluatedAt());
+            insert.setTimestamp(i++, Timestamp.from(audit.evaluatedAt()));
             insert.setString(i++, audit.contextFreshness().name());
             insert.setString(i++, audit.scopeResolution().name());
             insert.setString(i++, audit.contextSnapshotRef());
