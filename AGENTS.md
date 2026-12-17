@@ -40,7 +40,18 @@ These instructions apply to human contributors and AI coding agents.
 - Treat controller/reader firmware, device identity, key provisioning, secure channels and physical tamper signals as security boundaries.
 - Record actor, tenant, facility, access point, credential reference, decision reason, policy version, correlation/idempotency identifiers and event time where applicable, without exposing secrets.
 
-## Application layer boundaries\n\n- Keep use cases in `access-control-application`; keep policy invariants and value objects in `access-control-domain`.\n- Application commands carry caller intent and idempotency metadata only. Resolve policy, assignment, credential, access-point topology, freshness, facility time zone and verification evidence from authoritative tenant-scoped sources. Never trust client-supplied scope/freshness flags or raw MFA claims.\n- Execute idempotency lookup, authoritative context resolution, evaluation and immutable audit append within one transaction boundary. Enforce a unique tenant-scoped idempotency constraint in the persistence adapter; an in-memory lookup is not sufficient for concurrent requests or multiple instances.\n- A repeated idempotency key with a different operation/policy/correlation is a conflict, not a fresh evaluation. Preserve the original audit result for valid retries.\n- Application services do not dispatch controller commands directly. A granted decision may proceed to a separately authorized actuation use case; controller acknowledgement and sensor observations remain independent facts.\n- Keep persistence, HTTP, CDI, broker and hardware concerns behind ports/adapters. Do not add a runtime framework until deployment requirements and Numou conventions are verified.\n\n## Hardware and protocol integration
+## Application layer boundaries
+
+- Keep use cases in `access-control-application`; keep policy invariants and value objects in `access-control-domain`.
+- Application commands carry caller intent and idempotency metadata only. Resolve policy, assignment, credential, access-point topology, freshness, facility time zone and verification evidence from authoritative tenant-scoped sources. Never trust client-supplied scope/freshness flags or raw MFA claims.
+- Execute idempotency claim, authoritative context resolution, evaluation and immutable audit append within one tenant-scoped transaction. The PostgreSQL adapter uses the shared Numou Core `platform_idempotency` table with a tenant + operation scope; do not create a local idempotency table.
+- A repeated idempotency key with a different operation/policy/correlation is a conflict, not a fresh evaluation. Preserve the original audit result for valid retries. Concurrent duplicates must be serialized by the shared unique key and transaction semantics.
+- The PostgreSQL adapter is synchronous JDBC and thread-bound. Do not invoke it on a reactive event-loop thread. Set `app.tenant_id` transaction-locally before repository access so PostgreSQL row-level security applies.
+- Decision audit rows are append-only. Do not update or delete them; corrections must be new facts.
+- Application services do not dispatch controller commands directly. A granted decision may proceed to a separately authorized actuation use case; controller acknowledgement and sensor observations remain independent facts.
+- Keep persistence, HTTP, CDI, broker and hardware concerns behind ports/adapters. Do not add a runtime framework until deployment requirements and Numou conventions are verified.
+
+## Hardware and protocol integration
 
 - Put protocol and vendor integrations behind stable provider SPIs.
 - Keep protocol-specific behavior out of domain and application policy logic.
