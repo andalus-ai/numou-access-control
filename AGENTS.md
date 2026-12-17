@@ -132,3 +132,14 @@ A non-trivial PR must state the problem and evidence; owning capability and boun
 - The adapter must roll back all domain writes when the shared inbox claim token is no longer current. A failed transaction releases its lease through the shared reactive inbox.
 - Lease acquisition is separate from the processing transaction. Claim fencing plus transaction-bound completion provides at-least-once, idempotent processing; do not claim exactly-once delivery.
 - Keep trusted device authentication, tenant/device/request/access-point validation, event ordering and source watermarks inside concrete host-owned handlers. Do not enable production ingestion until these exist and are tested.
+
+## Device trust lifecycle (M1.19)
+
+- AccessDevice remains the logical device registration; DeviceTrustBinding represents one key generation associated with it.
+- A key reference is an opaque handle into an external KMS/HSM/secret or certificate store. A fingerprint is public metadata only. Never store private key bytes, symmetric secrets, bearer tokens or raw biometric material.
+- A TRUSTED binding records administrative trust state, not proof of possession. A trusted adapter must verify cryptographic proof against the registered public identity for each authenticated channel/session.
+- Inbound device identity must be derived from verified transport/proof and trusted tenant context, never from a payload-supplied device ID, fingerprint or key reference alone.
+- Device registration ACTIVE and key binding TRUSTED are separate gates; both must be satisfied before event acceptance.
+- Key rotation must be an atomic tenant-scoped persistence operation: stage a new generation, prove possession, activate it, and retire/revoke the prior generation according to an explicit overlap policy. Enforce unique generation and at most one active trusted generation unless an approved multi-key overlap policy exists.
+- Revocation and device suspension must take effect before further event acceptance; define cache invalidation and bounded propagation before distributed/offline ingestion.
+- Keep enrollment, certificate validation, challenge/signature verification, secure-channel setup, key custody and rotation scheduling in trusted adapters or dedicated provisioning services.
