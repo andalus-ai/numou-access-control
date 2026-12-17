@@ -26,7 +26,7 @@ public record AccessPointStateObserved(
     /** Provider event identity is stable across redelivery of the same sensor observation. */
     public static AccessPointStateObserved from(AccessPointObservation observation) {
         Objects.requireNonNull(observation);
-        UUID id = UUID.nameUUIDFromBytes((observation.tenantId() + ":"
+        UUID id = UUID.nameUUIDFromBytes((TYPE + ":" + observation.tenantId() + ":"
             + observation.sourceDeviceId() + ":" + observation.providerEventRef())
             .getBytes(StandardCharsets.UTF_8));
         return new AccessPointStateObserved(id, observation.tenantId().value(),
