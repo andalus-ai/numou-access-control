@@ -109,3 +109,14 @@ A non-trivial PR must state the problem and evidence; owning capability and boun
 - Keep event IDs stable for the same immutable fact. Decision-recorded event ID equals audit ID; controller/sensor event IDs derive from tenant + source device + provider event reference.
 - Delivery is at-least-once. Consumers must use shared inbox/idempotency facilities. Never claim exactly-once delivery.
 - A decision event is not evidence of actuation or entry. Keep controller acknowledgement and sensor observation separate.
+
+
+## Inbound event processing (M1.16)
+- Consume controller acknowledgements and sensor observations only through Numou Core's shared InboxStorePort. Never add an Access Control-local inbox, lease store or retry scheduler.
+- Always derive the inbox key from AccessEventInboxKey (tenant + event ID). Never use an unqualified provider event reference or bare event UUID.
+- Validate trusted tenant context against envelope metadata and payload before inbox access. Reject unknown event types and mismatched event IDs.
+- Acknowledge and observation handlers must authenticate device provenance, validate authoritative tenant/device/access-point/request relationships, enforce event-time ordering and write a unique (tenant_id, event_id) receipt in the same transaction as the domain effect.
+- Core InboxStorePort currently uses a separate reactive Pool and cannot share the M1.14 blocking JDBC UnitOfWork connection. Do not claim inbox completion and domain mutation are atomic. The domain receipt is mandatory to make redelivery safe after a crash between domain commit and inbox markHandled.
+- Use lease-token-fenced markHandled and release claims on handler failure. Treat failed lease completion as retryable.
+- Never infer door opening, person passage or entry from a controller acknowledgement. Sensor state remains independent evidence.
+- Do not enable production ingestion until concrete trusted device handlers and PostgreSQL recovery/concurrency tests are present.

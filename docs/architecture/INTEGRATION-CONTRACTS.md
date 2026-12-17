@@ -83,7 +83,7 @@ Use Numou Core's existing numou-event-domain and numou-reliability capabilities.
 
 The current shared InboxStorePort takes a single eventId string and does not accept tenantId separately. Access Control therefore supplies AccessEventInboxKey.storageKey(), a stable tenant UUID + event UUID composite key, rather than a bare event UUID. The event envelope tenant is still independently validated before handler execution. Idempotency keys must similarly be scoped with tenant and operation identity.
 
-Outbox append must occur in the same transaction as the originating access state change. Inbox business effects and completion must be transactionally coordinated where possible, using the shared lease/token fencing contract. Delivery is at-least-once; all handlers and projections must remain idempotent. M1.14 adds a JDBC audit adapter that claims caller idempotency through the shared `platform_idempotency` table and appends decision audit rows in one tenant-scoped database transaction. It does not yet publish decision/actuation events through the shared outbox, implement inbox consumers, or run the shared relay/lease workers. The host must apply Numou Core reliability migration V100 (which creates `platform_idempotency`) before using this adapter.
+Outbox append must occur in the same transaction as the originating access state change. Inbox business effects and completion must be transactionally coordinated where possible, using the shared lease/token fencing contract. Delivery is at-least-once; all handlers and projections must remain idempotent. M1.14 adds a JDBC audit adapter that claims caller idempotency through the shared `platform_idempotency` table and appends decision audit rows in one tenant-scoped database transaction. M1.15 appends decision events through the shared outbox using the same JDBC connection. The host must apply Core reliability migrations V100–V102 before enabling these adapters.
 
 
 ## Transactional outbox publication (M1.15)
@@ -93,3 +93,12 @@ Decision evaluation writes the immutable audit, completes the shared platform id
 The host registers AccessDecisionRecorded, AccessActuationRequested, ControllerAccessAcknowledged and AccessPointStateObserved in Core's EventTypeRegistry when their producers are enabled, and supplies the shared JSON serializer and relay. The host applies Core reliability migrations V100–V102. Access Control does not create an outbox table, serializer, relay or broker publisher.
 
 The decision-recorded event means only that an authorization decision was durably recorded. It does not mean a controller received a command, a lock moved, a door opened or a person entered. Controller acknowledgement and sensor observation remain distinct events. Delivery is at-least-once; consumers must deduplicate through shared inbox/idempotency contracts.
+
+
+## Inbound controller and sensor events (M1.16)
+
+Inbound ControllerAccessAcknowledged and AccessPointStateObserved envelopes are accepted only when trusted tenant context, envelope metadata tenant, payload tenant and metadata/payload event IDs agree. Processing uses Core InboxStorePort with AccessEventInboxKey tenant-qualified storage keys and lease-token-fenced completion.
+
+Core's current inbox adapter uses its own reactive Pool and has no caller-owned-connection transaction API. Therefore Access Control domain handlers must persist the domain effect and a unique tenant/event processing receipt in one domain transaction. This receipt makes replay safe if the process crashes after domain commit but before inbox markHandled. Device authentication, authoritative device/request/access-point ownership validation and stale-event ordering are host handler responsibilities; no production consumer is complete until those adapters and recovery tests exist.
+
+Controller acknowledgement and sensor observation are separate facts. Neither proves person passage or entry.
