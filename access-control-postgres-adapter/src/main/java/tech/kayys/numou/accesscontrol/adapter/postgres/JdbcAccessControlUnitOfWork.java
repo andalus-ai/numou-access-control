@@ -60,6 +60,12 @@ public final class JdbcAccessControlUnitOfWork implements AccessDecisionTransact
         }
     }
 
+    @Override
+    public <T> T executeWithConnection(TenantId tenantId, java.util.function.Function<Connection, T> work) {
+        Objects.requireNonNull(work, "Work must not be null");
+        return execute(tenantId, () -> work.apply(currentConnection(tenantId)));
+    }
+
     Connection currentConnection(TenantId expectedTenant) {
         Connection connection = current.get();
         TenantId activeTenant = tenant.get();
