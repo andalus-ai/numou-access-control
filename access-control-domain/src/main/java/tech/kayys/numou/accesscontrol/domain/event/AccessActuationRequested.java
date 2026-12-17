@@ -21,9 +21,10 @@ public record AccessActuationRequested(
         requireText(command, "command"); requireText(correlationId, "correlationId");
         requireText(idempotencyKey, "idempotencyKey"); Objects.requireNonNull(occurredAt);
     }
+    /** Stable event identity is the request identity, so retrying event construction cannot duplicate intent. */
     public static AccessActuationRequested from(AccessActuationRequest request) {
         Objects.requireNonNull(request);
-        return new AccessActuationRequested(UUID.randomUUID(), request.tenantId().value(),
+        return new AccessActuationRequested(request.id().value(), request.tenantId().value(),
             request.id().value(), request.decisionAuditId().value(), request.accessPointId().value(),
             request.controllerDeviceId().value(), request.command().name(),
             request.correlationId(), request.idempotencyKey(), request.requestedAt());
