@@ -64,3 +64,23 @@ Inbound facts must be authenticated, tenant-scoped, validated, idempotent and sa
 ## Contract compatibility
 
 Use additive schema evolution where possible. Breaking changes require a new contract version, consumer inventory, migration plan and compatibility tests. Do not use internal database entities as integration DTOs.
+
+## Access Control lifecycle event contracts (M1.12)
+
+The domain publishes versioned Numou BusinessEvent payloads through the shared Event Domain and Event Envelope contracts:
+
+| Event type | Meaning | Does not mean |
+|---|---|---|
+| access-control.actuation.requested | A release request was created for a controller | Command delivered, controller accepted, lock moved |
+| access-control.controller.acknowledged | A controller adapter normalized an ACCEPTED or REJECTED response | Physical lock/door state changed |
+| access-control.access-point.state-observed | A sensor adapter reported independent lock and door states | A person crossed the access boundary |
+
+All three contracts are version 1. Event payload identity and occurrence time must match EventEnvelope metadata. Tenant identity must match metadata tenantId. Controller and sensor facts retain source occurredAt and platform receivedAt independently. Event payloads contain identifiers and normalized values only, never raw card/PIN/biometric material, provider secrets or unfiltered vendor payloads.
+
+## Shared event reliability and tenant scope
+
+Use Numou Core's existing numou-event-domain and numou-reliability capabilities. The intended public contracts are EventEnvelope, EventMetadata, EventVersion, OutboxEntry, OutboxStorePort, InboxStorePort, IdempotencyStorePort, InboxProcessor and OutboxRelayService. The PostgreSQL reliability adapter is the persistence implementation; Access Control must not create a parallel outbox/inbox schema or relay framework.
+
+The current shared InboxStorePort takes a single eventId string and does not accept tenantId separately. Access Control therefore supplies AccessEventInboxKey.storageKey(), a stable tenant UUID + event UUID composite key, rather than a bare event UUID. The event envelope tenant is still independently validated before handler execution. Idempotency keys must similarly be scoped with tenant and operation identity.
+
+Outbox append must occur in the same transaction as the originating access state change. Inbox business effects and completion must be transactionally coordinated where possible, using the shared lease/token fencing contract. Delivery is at-least-once; all handlers and projections must remain idempotent. The current Access Control repository has not yet wired these runtime services or persistence adapters.
