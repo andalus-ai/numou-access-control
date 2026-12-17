@@ -99,3 +99,44 @@ These instructions apply to human contributors and AI coding agents.
 ## Pull request checklist
 
 A non-trivial PR must state the problem and evidence; owning capability and boundary rationale; domain/API/event/data/dependency changes; threat, privacy, physical-safety and tenant-isolation implications; tests and CI evidence; migration, rollback, operational and compatibility implications; and remaining risks.
+
+## Transactional event publication (M1.15)
+- Publish public business events only through Numou Core's shared EventEnvelope, EventTypeRegistry, JsonEventSerializer and reliability outbox contracts.
+- The application depends on the shared reliability API, not the Core PostgreSQL implementation. The PostgreSQL adapter depends on the published reliability SPI and receives a host-provided JdbcOutboxAppendPort.
+- Append through the active JdbcAccessControlUnitOfWork connection. Never open a second connection, commit independently, publish directly to a broker from a use case, or add a local outbox/relay/schema.
+- An outbox append failure must fail the complete use-case transaction. An idempotency replay must not emit a new event.
+- Register every enabled public Access Control event class in the host EventTypeRegistry. Unknown event types must fail visibly.
+- Keep event IDs stable for the same immutable fact. Decision-recorded event ID equals audit ID; controller/sensor event IDs derive from tenant + source device + provider event reference.
+- Delivery is at-least-once. Consumers must use shared inbox/idempotency facilities. Never claim exactly-once delivery.
+- A decision event is not evidence of actuation or entry. Keep controller acknowledgement and sensor observation separate.
+
+
+## Inbound event processing (M1.16)
+- Consume controller acknowledgements and sensor observations only through Numou Core's shared InboxStorePort. Never add an Access Control-local inbox, lease store or retry scheduler.
+- Always derive the inbox key from AccessEventInboxKey (tenant + event ID). Never use an unqualified provider event reference or bare event UUID.
+- Validate trusted tenant context against envelope metadata and payload before inbox access. Reject unknown event types and mismatched event IDs.
+- Acknowledge and observation handlers must authenticate device provenance, validate authoritative tenant/device/access-point/request relationships, enforce event-time ordering and write a unique (tenant_id, event_id) receipt in the same transaction as the domain effect.
+- Core InboxStorePort currently uses a separate reactive Pool and cannot share the M1.14 blocking JDBC UnitOfWork connection. Do not claim inbox completion and domain mutation are atomic. The domain receipt is mandatory to make redelivery safe after a crash between domain commit and inbox markHandled.
+- Use lease-token-fenced markHandled and release claims on handler failure. Treat failed lease completion as retryable.
+- Never infer door opening, person passage or entry from a controller acknowledgement. Sensor state remains independent evidence.
+- Do not enable production ingestion until concrete trusted device handlers and PostgreSQL recovery/concurrency tests are present.
+
+
+## Transaction-bound inbound event processing
+
+- For JDBC inbound consumers, use `ProcessAccessInboundEventJdbc` with the shared Core `JdbcInboxCompletionPort`; do not call reactive `InboxStorePort.markHandled` after committing domain state.
+- Domain receipt/effect and inbox handled transition must use the same caller-owned connection and tenant-scoped transaction.
+- Concrete `JdbcAccessInboundEventHandler` implementations must use the supplied connection only; never acquire another connection, commit, or roll back.
+- Keep the blocking JDBC transaction on a worker thread, never a reactive event-loop thread.
+- Lease acquisition remains outside the domain transaction. Preserve at-least-once semantics, token fencing and unique tenant/event receipts; do not claim exactly-once delivery.
+- Do not enable production device ingestion until trusted device authentication, tenant/object validation, source ordering and PostgreSQL recovery/concurrency tests are implemented.
+
+
+## Device trust and inbound authentication
+
+- Keep `AccessDeviceStatus` (administrative lifecycle), `DeviceOperationalState` (health/connectivity), and `DeviceTrustStatus` (cryptographic trust) separate.
+- Store only public-key fingerprints and opaque protected key references in this capability. Never persist private keys, shared secrets, raw card data, PINs or biometric templates.
+- Resolve devices only under the trusted tenant context. A payload tenant/device field is not an authenticated principal.
+- Verify signatures over canonical, versioned event bytes using a protected KMS/HSM/device-key adapter; do not implement cryptography in domain code.
+- Enforce proof-of-possession during enrollment, operator authorization, one-time challenge expiry, key rotation/revocation, nonce/sequence replay protection and transactional event receipts before production ingestion.
+- Do not enable production ingestion with only a registry row or ACTIVE trust flag; require a concrete verifier and authenticated principal binding.

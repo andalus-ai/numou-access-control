@@ -6,8 +6,8 @@ It is designed for standalone deployments, modular monoliths and distributed app
 
 ## Status
 
-**Milestone:** M1.14 — PostgreSQL decision audit persistence and transactional idempotency.  
-**Implementation status:** Framework-free domain model, versioned lifecycle events, application decision orchestration and a JDBC PostgreSQL audit/idempotency adapter are present. The adapter uses Numou Core's shared `platform_idempotency` table and enforces tenant RLS for decision audits. PostgreSQL integration tests, shared outbox publication, inbox consumers, production hardware integration and end-to-end access execution are not yet verified.
+**Milestone:** M1.16 — Transactional inbound event processing.  
+**Implementation status:** Domain contracts, application decision orchestration, PostgreSQL audit/idempotency persistence, shared transactional outbox integration and a lease-based shared-inbox inbound coordinator are present. Concrete trusted device handlers, PostgreSQL recovery/concurrency tests, Maven verification, host runtime wiring and production hardware integration remain outstanding.
 
 ## Ownership
 
@@ -37,7 +37,9 @@ This repository owns physical access decisions. It must not create a second pers
 - [M1.11 — Actuation and physical observation lifecycle](docs/roadmap/M1.11-ACTUATION-AND-PHYSICAL-OBSERVATION-LIFECYCLE.md)
 - [M1.12 — Versioned events and reliability integration](docs/roadmap/M1.12-VERSIONED-EVENTS-AND-RELIABILITY-INTEGRATION.md)
 - [M1.13 — Application decision orchestration](docs/roadmap/M1.13-APPLICATION-DECISION-ORCHESTRATION.md)
-- [M1.14 — PostgreSQL audit persistence and transactional idempotency](docs/roadmap/M1.14-POSTGRES-PERSISTENCE-AND-IDEMPOTENCY.md)
+- [M1.14 — PostgreSQL audit persistence and transactional idempotency](docs/roadmap/M1.14-POSTGRES-PERSISTENCE-AND-IDEMPOTENCY.md)\n- [M1.15 — Transactional outbox and event publication](docs/roadmap/M1.15-TRANSACTIONAL-OUTBOX-AND-EVENT-PUBLICATION.md)
+- [M1.16 — Transactional inbound event processing](docs/roadmap/M1.16-TRANSACTIONAL-INBOUND-EVENT-PROCESSING.md)
+- [M1.16 — Transactional inbound event processing](docs/roadmap/M1.16-TRANSACTIONAL-INBOUND-EVENT-PROCESSING.md)
 - [ADR-0001: Physical access control ownership](docs/decisions/ADR-0001-physical-access-control-ownership.md)
 
 ## Core principles
@@ -59,6 +61,6 @@ These are architectural capability areas, not a claim that implementation module
 
 ## Development
 
-Read AGENTS.md and the architecture documents before adding code. Inspect actual Numou Core and capability contracts before selecting dependencies or build versions. Do not invent artifact coordinates, APIs, protocols, device support or test results.
+Read AGENTS.md and the architecture documents before adding code. Inspect actual Numou Core and capability contracts before selecting dependencies or build versions. Reuse the shared event envelope, reliability ports, serializer, outbox schema, inbox and relay. Never add a capability-local outbox or relay. Do not invent artifact coordinates, APIs, protocols, device support or test results.
 
 M0 deliberately establishes ownership and contracts before selecting a production build topology or implementing vendor integrations.

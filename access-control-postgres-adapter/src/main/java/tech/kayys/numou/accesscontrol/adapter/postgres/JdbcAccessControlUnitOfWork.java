@@ -1,6 +1,7 @@
 package tech.kayys.numou.accesscontrol.adapter.postgres;
 
 import tech.kayys.numou.accesscontrol.application.port.AccessDecisionTransaction;
+import tech.kayys.numou.accesscontrol.application.port.AccessInboundEventTransaction;
 import tech.kayys.numou.foundation.domain.tenant.TenantId;
 import javax.sql.DataSource;
 import java.sql.Connection;
@@ -13,7 +14,7 @@ import java.util.function.Supplier;
  * the complete application use case; tenant RLS context is transaction-local.
  * Do not use this adapter from reactive event-loop threads.
  */
-public final class JdbcAccessControlUnitOfWork implements AccessDecisionTransaction {
+public final class JdbcAccessControlUnitOfWork implements AccessDecisionTransaction, AccessInboundEventTransaction {
     private final DataSource dataSource;
     private final ThreadLocal<Connection> current = new ThreadLocal<>();
     private final ThreadLocal<TenantId> tenant = new ThreadLocal<>();
@@ -58,6 +59,12 @@ public final class JdbcAccessControlUnitOfWork implements AccessDecisionTransact
         } catch (SQLException failure) {
             throw new IllegalStateException("Access-control transaction failed", failure);
         }
+    }
+
+    @Override
+    public <T> T executeWithConnection(TenantId tenantId, java.util.function.Function<Connection, T> work) {
+        Objects.requireNonNull(work, "Work must not be null");
+        return execute(tenantId, () -> work.apply(currentConnection(tenantId)));
     }
 
     Connection currentConnection(TenantId expectedTenant) {
