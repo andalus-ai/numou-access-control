@@ -15,10 +15,11 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Lease-based inbound event coordinator backed by Numou Core's shared inbox.
- * Core's reactive Pool-backed inbox has no caller-owned JDBC transaction API,
- * so domain handlers must persist effects with a unique event receipt.
+ * Compatibility reactive inbound coordinator. New JDBC-backed host integrations
+ * should use ProcessAccessInboundEventTransactionally so the domain effect and
+ * shared inbox completion can commit in one transaction.
  */
+@Deprecated(forRemoval = false, since = "M1.18")
 public final class ProcessAccessInboundEvent {
     private final InboxStorePort inbox;
     private final AccessInboundEventHandler handler;
