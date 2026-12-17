@@ -52,7 +52,7 @@ class JdbcAccessInboundEventTransactionPostgresTest {
         }
         seedInbox(CLAIM);
         var dataSource = new PGSimpleDataSource();
-        dataSource.setURL(POSTGRES.getJdbcUrl());
+        dataSource.setUrl(POSTGRES.getJdbcUrl());
         dataSource.setUser(POSTGRES.getUsername());
         dataSource.setPassword(POSTGRES.getPassword());
         var unitOfWork = new JdbcAccessControlUnitOfWork(dataSource);
@@ -101,7 +101,7 @@ class JdbcAccessInboundEventTransactionPostgresTest {
             insert.setObject(1, UUID.randomUUID());
             insert.setString(2, EVENT_KEY);
             insert.setString(3, ControllerAccessAcknowledged.TYPE);
-            insert.setObject(4, Instant.now());
+            insert.setTimestamp(4, java.sql.Timestamp.from(Instant.now()));
             insert.setObject(5, token);
             insert.executeUpdate();
         }
