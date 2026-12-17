@@ -6,8 +6,8 @@ It is designed for standalone deployments, modular monoliths and distributed app
 
 ## Status
 
-**Milestone:** M1.11 — actuation request and physical observation lifecycle.  
-**Implementation status:** Framework-free domain model and deterministic policy evaluator are implemented with unit tests. Application orchestration, persistence, durable idempotency, production hardware integration and end-to-end access execution are not yet claimed.
+**Milestone:** M1.12 — versioned lifecycle events and shared reliability integration boundary.  
+**Implementation status:** Framework-free domain model, deterministic policy evaluator and versioned lifecycle event contracts are implemented with unit tests. Runtime outbox/inbox wiring, persistence, durable idempotency, production hardware integration and end-to-end access execution are not yet claimed.
 
 ## Ownership
 
@@ -35,6 +35,7 @@ This repository owns physical access decisions. It must not create a second pers
 - [M1.9 — Explicit evaluation context and fail-closed scope resolution](docs/roadmap/M1.9-EXPLICIT-EVALUATION-CONTEXT.md)
 - [M1.10 — Decision audit and provenance](docs/roadmap/M1.10-DECISION-AUDIT-AND-PROVENANCE.md)
 - [M1.11 — Actuation and physical observation lifecycle](docs/roadmap/M1.11-ACTUATION-AND-PHYSICAL-OBSERVATION-LIFECYCLE.md)
+- [M1.12 — Versioned events and reliability integration](docs/roadmap/M1.12-VERSIONED-EVENTS-AND-RELIABILITY-INTEGRATION.md)
 - [ADR-0001: Physical access control ownership](docs/decisions/ADR-0001-physical-access-control-ownership.md)
 
 ## Core principles
