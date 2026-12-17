@@ -120,3 +120,15 @@ A non-trivial PR must state the problem and evidence; owning capability and boun
 - Use lease-token-fenced markHandled and release claims on handler failure. Treat failed lease completion as retryable.
 - Never infer door opening, person passage or entry from a controller acknowledgement. Sensor state remains independent evidence.
 - Do not enable production ingestion until concrete trusted device handlers and PostgreSQL recovery/concurrency tests are present.
+
+
+## Transaction-bound inbound processing (M1.18)
+
+- Prefer `ProcessAccessInboundEventTransactionally` for new JDBC-backed consumers. The older reactive `ProcessAccessInboundEvent` and `AccessInboundEventHandler` are compatibility APIs and must not be represented as atomically completing domain effects and inbox state.
+- M1.18 depends on Numou Core PR #2201, which introduces `JdbcInboxCompletionPort` and `JdbcInboxCompletionAdapter`. Do not merge or publish the dependent Access Control change until the Core SPI and adapter are merged and resolvable.
+- Use Core's reactive `InboxStorePort` only for arrival recording and lease acquisition; use the transaction-bound completion port for completion inside the same JDBC transaction as domain effects.
+- JDBC processing must run on a worker thread, never on a reactive event-loop. `ProcessAccessInboundEventTransactionally` performs this offload.
+- Host handlers implement `JdbcAccessInboundEventHandler`, use only the supplied connection for database effects, and must not commit, roll back, close the connection or perform network/hardware/broker side effects inside the transaction.
+- The adapter must roll back all domain writes when the shared inbox claim token is no longer current. A failed transaction releases its lease through the shared reactive inbox.
+- Lease acquisition is separate from the processing transaction. Claim fencing plus transaction-bound completion provides at-least-once, idempotent processing; do not claim exactly-once delivery.
+- Keep trusted device authentication, tenant/device/request/access-point validation, event ordering and source watermarks inside concrete host-owned handlers. Do not enable production ingestion until these exist and are tested.
