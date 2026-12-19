@@ -10,5 +10,6 @@
     <module>access-control-domain</module>
     <module>access-control-application</module>
     <module>access-control-postgres-adapter</module>
+    <module>access-control-crypto-adapter</module>
   </modules>
 </project>

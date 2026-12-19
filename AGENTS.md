@@ -156,3 +156,25 @@ A non-trivial PR must state the problem and evidence; owning capability and boun
 - Do not mark a binding trusted based on an operator action, fingerprint, payload field or domain object construction alone. A concrete trusted verifier must validate device proof of possession.
 - Never persist private keys, symmetric secrets, signatures, raw nonce values or biometric samples/templates. Use KMS/HSM or protected device-key custody.
 - No production enrollment or inbound event ingestion until concrete crypto/random/persistence adapters, tenant RLS, concurrency and rollback tests, and revocation propagation are implemented.
+
+
+## PostgreSQL device enrollment persistence (M1.21)
+- Persist enrollment challenges and DeviceTrustBinding rows only through the shared JdbcAccessControlUnitOfWork; do not open a second connection inside a use case.
+- JdbcAccessControlUnitOfWork implements DeviceEnrollmentTransaction. All challenge repository reads/writes and trust-binding inserts require an active transaction with the matching trusted TenantId.
+- Challenge issuance must insert inside a tenant-scoped transaction. Completion may load a challenge in a short read transaction, perform cryptographic proof verification outside the DB transaction, then conditionally consume and insert the trusted binding in one write transaction.
+- Consume only with a conditional UPDATE matching tenant, challenge ID, PENDING state, issued_at <= server time and expires_at > server time. Concurrent callers must yield one winner.
+- Never use an expired-PENDING partial unique index to block a new enrollment; expired challenges can remain pending until cleanup. Enforce key-generation uniqueness and at most one TRUSTED generation per tenant/device in the trust-binding table.
+- DeviceTrustBinding persistence accepts only TRUSTED domain values produced after proof verification. It must not accept caller-supplied key fingerprints as proof.
+- Apply the versioned migration after the existing V1 migration. Runtime DB credentials must be non-superuser and must not have BYPASSRLS; test RLS using a least-privileged role.
+- Keep all persistence tenant-scoped and preserve transaction rollback across challenge consumption and trust insertion. Run JDBC work on worker threads, never reactive event loops.
+- Do not enable production enrollment until concrete nonce-vault/CSPRNG and KMS/HSM verification adapters, authenticated device transport, rotation/revocation controls and integration evidence exist.
+
+
+## Enrollment cryptographic adapter (M1.22)
+- Use the crypto adapter only through the application ports EnrollmentChallengeMaterialProvider and DeviceEnrollmentProofVerifier.
+- SecureRandomEnrollmentChallengeMaterialProvider generates 256-bit nonce material and delegates raw nonce custody to the host EnrollmentNonceVault. Never replace the vault with process-local memory in a multi-instance or production deployment.
+- JcaDeviceEnrollmentProofVerifier uses a host-configured JCA signature algorithm and EnrollmentPublicKeyResolver. Never accept an algorithm, public key, certificate or key reference as authoritative merely because it appears in an enrollment request.
+- The protocol-v1 canonical encoding in CanonicalEnrollmentChallenge is a wire contract. Preserve domain separation, field order, length-prefixing, UTF-8 encoding and epoch-millisecond timestamps. Incompatible changes require a new protocol version.
+- The host vault must tenant-bind opaque references, enforce expiry, return a fresh caller-owned nonce buffer, protect data at rest and clear transient copies. The host key resolver must bind the resolved key to the authenticated enrollment session and registered device.
+- Algorithm choice is per deployed device capability and cryptographic policy. Do not assume Ed25519 or any other algorithm is supported by all readers/controllers.
+- The verifier does not provide certificate-path validation, mTLS/session binding, KMS/HSM custody, revocation propagation or hardware interoperability. Keep production enrollment and inbound ingestion disabled until those controls and end-to-end tests exist.
