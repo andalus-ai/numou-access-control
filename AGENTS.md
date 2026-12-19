@@ -143,3 +143,16 @@ A non-trivial PR must state the problem and evidence; owning capability and boun
 - Key rotation must be an atomic tenant-scoped persistence operation: stage a new generation, prove possession, activate it, and retire/revoke the prior generation according to an explicit overlap policy. Enforce unique generation and at most one active trusted generation unless an approved multi-key overlap policy exists.
 - Revocation and device suspension must take effect before further event acceptance; define cache invalidation and bounded propagation before distributed/offline ingestion.
 - Keep enrollment, certificate validation, challenge/signature verification, secure-channel setup, key custody and rotation scheduling in trusted adapters or dedicated provisioning services.
+
+
+## Device enrollment and proof of possession (M1.20)
+
+- Enrollment is a distinct ceremony from AccessDevice registration. Do not create a duplicate device registry.
+- Require host/Numou Security operator authorization at both challenge issuance and completion. Store only an opaque actor reference; do not add local RBAC or identity records.
+- Bind every challenge to trusted tenant, registered device, candidate key reference/fingerprint, monotonically managed key generation, initiating operator and a short expiry.
+- Generate at least 256 bits of unpredictable nonce material using a CSPRNG. Return the raw nonce once; persist only its digest and an opaque, short-lived nonce reference. Never log or store raw nonce material in the Access Control database.
+- Verify a canonical, domain-separated challenge containing challenge ID, tenant, device, key fingerprint, generation and expiry. The verifier must resolve nonce material through its protected opaque reference and verify proof against the candidate public identity.
+- Consume a challenge with a conditional tenant-scoped update and insert the TRUSTED DeviceTrustBinding in the same database transaction. Concurrent completion must allow at most one winner; rollback must restore both operations.
+- Do not mark a binding trusted based on an operator action, fingerprint, payload field or domain object construction alone. A concrete trusted verifier must validate device proof of possession.
+- Never persist private keys, symmetric secrets, signatures, raw nonce values or biometric samples/templates. Use KMS/HSM or protected device-key custody.
+- No production enrollment or inbound event ingestion until concrete crypto/random/persistence adapters, tenant RLS, concurrency and rollback tests, and revocation propagation are implemented.
