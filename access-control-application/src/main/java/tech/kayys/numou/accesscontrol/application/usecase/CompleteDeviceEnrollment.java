@@ -16,8 +16,9 @@ public final class CompleteDeviceEnrollment {
     }
     public DeviceTrustBinding complete(Command command){
         Objects.requireNonNull(command);
-        DeviceEnrollmentChallenge challenge=challenges.find(command.tenantId(),command.challengeId())
-            .orElseThrow(()->new IllegalArgumentException("Enrollment challenge not found"));
+        DeviceEnrollmentChallenge challenge=transaction.execute(command.tenantId(),
+            ()->challenges.find(command.tenantId(),command.challengeId())
+                .orElseThrow(()->new IllegalArgumentException("Enrollment challenge not found")));
         if(!challenge.tenantId().equals(command.tenantId())||!challenge.deviceId().equals(command.deviceId())
                 ||!challenge.fingerprint().equals(command.fingerprint())||!challenge.operatorReference().equals(command.operatorReference()))
             throw new SecurityException("Enrollment challenge binding mismatch");
