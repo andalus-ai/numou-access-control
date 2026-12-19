@@ -23,14 +23,18 @@ public final class CompleteDeviceEnrollment {
                 ||!challenge.fingerprint().equals(command.fingerprint())||!challenge.operatorReference().equals(command.operatorReference()))
             throw new SecurityException("Enrollment challenge binding mismatch");
         authorization.authorize(command.tenantId(),command.operatorReference(),command.deviceId());
+        if(!challenge.isPendingAt(clock.instant()))
+            throw new IllegalStateException("Enrollment challenge is expired, consumed or not yet valid");
+        if(!proofVerifier.verify(challenge,command.signature()))
+            throw new SecurityException("Device proof of possession was not verified");
         Instant completedAt=clock.instant();
-        if(!challenge.isPendingAt(completedAt))throw new IllegalStateException("Enrollment challenge is expired, consumed or not yet valid");
-        if(!proofVerifier.verify(challenge,command.signature()))throw new SecurityException("Device proof of possession was not verified");
+        if(!challenge.isPendingAt(completedAt))
+            throw new IllegalStateException("Enrollment challenge expired during proof verification");
         return transaction.execute(command.tenantId(),()->{
             if(!challenges.consumeIfPending(command.tenantId(),command.challengeId(),completedAt))
                 throw new IllegalStateException("Enrollment challenge was already consumed or expired");
             DeviceTrustBinding trusted=DeviceTrustBinding.pending(challenge.deviceId(),challenge.keyReference(),
-                challenge.fingerprint(),challenge.generation(),challenge.issuedAt(),null).trust();
+                challenge.fingerprint(),challenge.generation(),completedAt,null).trust();
             bindings.insert(command.tenantId(),trusted);return trusted;
         });
     }
