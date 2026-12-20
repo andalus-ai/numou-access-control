@@ -6,8 +6,8 @@ It is designed for standalone deployments, modular monoliths and distributed app
 
 ## Status
 
-**Milestone:** M1.19 — Trusted device identity and key lifecycle (built on M1.18).  
-**Implementation status:** Adds immutable per-device key-generation trust metadata, opaque external key references, public SHA-256 fingerprints, validity windows and explicit pending/trusted/suspended/revoked states. This is a domain contract only: cryptographic verification, tenant-scoped persistence, atomic rotation, enrollment workflows, runtime wiring and production ingestion remain outstanding. M1.18 depends on Numou Core PR #2201.
+**Milestone:** M1.24 — Authenticated inbound device event gate (built on M1.20–M1.23).  
+**Implementation status:** Device enrollment contracts, tenant-scoped PostgreSQL challenge/trust persistence, crypto adapter contracts and authenticated transport-session binding are implemented in the preceding milestones. M1.24 adds a mandatory application gate that binds each controller/sensor event source to the live authenticated peer before inbox access. Host TLS/mTLS, KMS/nonce custody, controller protocol adapters, downstream domain handlers and end-to-end production verification remain deployment responsibilities.
 
 ## Ownership
 
@@ -41,6 +41,11 @@ This repository owns physical access decisions. It must not create a second pers
 - [M1.16 — Transactional inbound event processing](docs/roadmap/M1.16-TRANSACTIONAL-INBOUND-EVENT-PROCESSING.md)
 - [M1.18 — Transaction-bound inbound processing](docs/roadmap/M1.18-TRANSACTION-BOUND-INBOUND-PROCESSING.md)
 - [M1.19 — Trusted device identity and key lifecycle](docs/roadmap/M1.19-TRUSTED-DEVICE-IDENTITY-AND-KEY-LIFECYCLE.md)
+- [M1.20 — Device enrollment and proof of possession](docs/roadmap/M1.20-DEVICE-ENROLLMENT-AND-PROOF-OF-POSSESSION.md)
+- [M1.21 — PostgreSQL enrollment persistence](docs/roadmap/M1.21-POSTGRES-ENROLLMENT-PERSISTENCE.md)
+- [M1.22 — Enrollment cryptographic adapters](docs/roadmap/M1.22-ENROLLMENT-CRYPTO-ADAPTERS.md)
+- [M1.23 — Authenticated device sessions](docs/roadmap/M1.23-AUTHENTICATED-DEVICE-SESSIONS.md)
+- [M1.24 — Authenticated inbound event gate](docs/roadmap/M1.24-AUTHENTICATED-INBOUND-DEVICE-EVENT-GATE.md)
 - [ADR-0001: Physical access control ownership](docs/decisions/ADR-0001-physical-access-control-ownership.md)
 
 ## Core principles
@@ -68,3 +73,7 @@ M0 deliberately establishes ownership and contracts before selecting a productio
 ## Device trust boundary
 
 AccessDevice remains the logical device registration and administrative lifecycle. DeviceTrustBinding represents one public-key identity generation for that device. It stores only an opaque external key reference and a public SHA-256 fingerprint; private keys, symmetric secrets, certificate blobs and biometric data stay outside this domain. A TRUSTED binding is necessary but not sufficient to accept an inbound event: a trusted adapter must verify the presented proof and bind it to trusted tenant/device scope. Persistence must make rotation and revocation atomic. No production event ingestion is enabled by this domain contract alone.
+
+## Authenticated device ingestion
+
+External controller and sensor transports must enter through `ProcessAuthenticatedAccessInboundEvent`, not the lower-level inbox processor. The gate authenticates the live connection, checks current tenant-scoped device/key trust state, binds the event's typed source-device identifier to the authenticated peer, and only then touches the shared inbox. The host still supplies the actual transport authenticator and trusted transactional event handlers; this library does not enable a production listener or claim hardware interoperability.
