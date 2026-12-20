@@ -199,3 +199,17 @@ A non-trivial PR must state the problem and evidence; owning capability and boun
 - Preserve the shared Core inbox and the JDBC atomic domain-effect + inbox-completion transaction. No local inbox, lease table or transaction manager.
 - Downstream JDBC handlers still validate authoritative request/access-point relationships, source sequence/watermarks and domain-side replay receipts in the same transaction.
 - Do not add caching without a documented revocation SLA, invalidation path and tests. Keep production ingress disabled until concrete transport, nonce custody, key custody, trusted handler and end-to-end recovery adapters are deployed and verified.
+
+
+## Persistent device registry and session trust resolution (M1.25)
+
+- `AccessDevice` is the canonical physical-device registration; persist it through the application `AccessDeviceRepository` port. Do not create a second device registry in the crypto, transport or integration modules.
+- Persist registrations and resolve them only inside the active `JdbcAccessControlUnitOfWork` tenant transaction. The adapter must call `currentConnection(tenantId)`; never open an independent connection or trust a tenant ID from the device payload.
+- `DeviceTrustBinding` remains the only key-generation trust record. Implement `DeviceSessionTrustStateRepository` by joining the canonical device row to the exact tenant/device/key-generation binding in one query.
+- A missing device, missing generation or cross-tenant lookup must return empty. Preserve DRAFT, SUSPENDED and RETIRED device states and PENDING_VERIFICATION, SUSPENDED and REVOKED key states; never normalize them to ACTIVE/TRUSTED.
+- Keep device status and key status as independent gates. `AuthenticateDeviceSession` requires ACTIVE registration and a key binding that is TRUSTED at the current instant.
+- Apply V4 after V1–V3. RLS must be enabled and forced. Runtime credentials must not be superuser or BYPASSRLS.
+- The V4 foreign key is initially NOT VALID only to preserve legacy trust-binding rows created before registration persistence existed. New/changed rows are still checked. Reconcile legacy orphan bindings before validating the constraint.
+- Do not persist private keys, symmetric secrets, certificate blobs, raw nonce material, biometric templates or bearer session tokens. Keep key custody in host KMS/HSM/certificate systems.
+- Saving a device registration is not operator authorization. Enforce operator/service permissions through Numou Security at the application command boundary.
+- Keep JDBC work on worker threads, never reactive event loops. Add PostgreSQL tests for tenant RLS, exact key generation, missing registration, lifecycle states and FK enforcement.
