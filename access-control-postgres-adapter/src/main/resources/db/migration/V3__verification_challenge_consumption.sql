@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS access_control_verification_challenge (
     consume_idempotency_key varchar(256),
     consume_request_fingerprint varchar(128),
     PRIMARY KEY (tenant_id, challenge_id),
-    UNIQUE (tenant_id, challenge_id, nonce_digest),
+    UNIQUE (tenant_id, nonce_digest),
     CHECK (expires_at > issued_at),
     CHECK (
       (status = 'COMPLETED' AND consumed_assertion_id IS NOT NULL AND completed_at IS NOT NULL
