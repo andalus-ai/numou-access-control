@@ -43,7 +43,7 @@ class DeviceTrustLifecycleUseCaseTest {
         state.rows.put(1L, binding(1, "a"));
         var useCase = new RotateDeviceKey((tenant, actor, device) -> assertEquals(ACTOR, actor),
                 challenges, (candidate, signature) -> signature.length == 1,
-                (tenant, id) -> Optional.of(activeDevice()),
+                new tech.kayys.numou.accesscontrol.application.port.AccessDeviceRepository() {\n                    @Override public void save(TenantId tenant, AccessDevice device) {}\n                    @Override public Optional<AccessDevice> find(TenantId tenant, AccessDeviceId id) { return Optional.of(activeDevice()); }\n                },
                 (tenant, value) -> state.rows.put(value.generation(), value),
                 state, transaction(), CLOCK);
 
@@ -55,7 +55,7 @@ class DeviceTrustLifecycleUseCaseTest {
         assertEquals(2, next.generation());
         assertTrue(challenges.consumed);
         assertEquals(1, state.audits.size());
-        assertEquals(DeviceTrustLifecycleAction.ROTATED, state.audits.getFirst().action());
+        assertEquals(DeviceTrustLifecycleAction.ROTATED, state.audits.get(0).action());
     }
 
     @Test void invalidProofLeavesOldGenerationAndChallengeUntouched() {
@@ -68,7 +68,7 @@ class DeviceTrustLifecycleUseCaseTest {
         var state = new Lifecycle();
         state.rows.put(1L, binding(1, "a"));
         var useCase = new RotateDeviceKey((tenant, actor, device) -> {}, challenges,
-                (candidate, signature) -> false, (tenant, id) -> Optional.of(activeDevice()),
+                (candidate, signature) -> false, new tech.kayys.numou.accesscontrol.application.port.AccessDeviceRepository() {\n                    @Override public void save(TenantId tenant, AccessDevice device) {}\n                    @Override public Optional<AccessDevice> find(TenantId tenant, AccessDeviceId id) { return Optional.of(activeDevice()); }\n                },
                 (tenant, value) -> fail("New binding must not be inserted"), state, transaction(), CLOCK);
         assertThrows(SecurityException.class, () -> useCase.rotate(new RotateDeviceKey.Command(TENANT, ACTOR,
                 DEVICE, challenge.id(), challenge.fingerprint(), new byte[]{7}, "compromised key")));
