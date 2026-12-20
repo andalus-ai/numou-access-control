@@ -104,9 +104,10 @@ class ProcessAuthenticatedAccessInboundEventTest {
         else if (deviceStatus == AccessDeviceStatus.RETIRED) device = device.retire();
         var binding = DeviceTrustBinding.restore(deviceId, KEY, FINGERPRINT, 4, trustStatus,
             NOW.minusSeconds(60), NOW.plusSeconds(600));
+        AccessDevice registeredDevice = device;
         DeviceSessionTrustStateRepository repository = (tenant, id, generation) ->
             tenant.equals(TENANT) && id.equals(deviceId) && generation == 4
-                ? Optional.of(new DeviceSessionTrustState(device, binding)) : Optional.empty();
+                ? Optional.of(new DeviceSessionTrustState(registeredDevice, binding)) : Optional.empty();
         DeviceTransportAuthenticator authenticator = ignored -> Optional.of(new AuthenticatedDevicePeer(
             peerTenant, deviceId, KEY, FINGERPRINT, 4, "session-42", CHANNEL,
             NOW.minusSeconds(1), NOW.plusSeconds(300)));
