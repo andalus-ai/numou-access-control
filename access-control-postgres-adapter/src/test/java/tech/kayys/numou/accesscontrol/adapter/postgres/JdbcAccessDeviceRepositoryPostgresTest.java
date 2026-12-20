@@ -42,8 +42,10 @@ class JdbcAccessDeviceRepositoryPostgresTest {
             statement.execute("DROP ROLE IF EXISTS access_app");
             applyMigration(statement, "/db/migration/V2__device_enrollment_and_trust_bindings.sql");
             applyMigration(statement, "/db/migration/V4__access_control_device_registry.sql");
+            applyMigrationAsScript(statement, "/db/migration/V5__device_key_lifecycle_audit.sql");
             statement.execute("CREATE ROLE access_app LOGIN PASSWORD 'access_app'");
             statement.execute("GRANT SELECT, INSERT, UPDATE ON access_control_device, access_control_device_trust_binding TO access_app");
+            statement.execute("GRANT SELECT, INSERT, UPDATE ON access_control_device_trust_lifecycle_audit TO access_app");
         }
         PGSimpleDataSource dataSource = new PGSimpleDataSource();
         dataSource.setUrl(POSTGRES.getJdbcUrl());
@@ -140,6 +142,42 @@ class JdbcAccessDeviceRepositoryPostgresTest {
         }));
     }
 
+
+    @Test
+    void trustLifecycleCompareAndSetAndAuditAreTenantScopedAndAppendOnly() throws Exception {
+        AccessDevice device = activeDevice();
+        UUID auditId = UUID.randomUUID();
+        JdbcDeviceTrustLifecycleRepository lifecycle = new JdbcDeviceTrustLifecycleRepository(unitOfWork);
+        unitOfWork.execute(TENANT, () -> {
+            devices.save(TENANT, device);
+            bindings.insert(TENANT, trustedBinding(device.id(), 1));
+            assertTrue(lifecycle.transition(TENANT, device.id(), 1,
+                    DeviceTrustStatus.TRUSTED, DeviceTrustStatus.SUSPENDED, NOW));
+            assertFalse(lifecycle.transition(TENANT, device.id(), 1,
+                    DeviceTrustStatus.TRUSTED, DeviceTrustStatus.REVOKED, NOW));
+            lifecycle.append(new DeviceTrustLifecycleAudit(auditId, TENANT, device.id(), "operator:9",
+                    DeviceTrustLifecycleAction.SUSPENDED, 1L, DeviceTrustStatus.TRUSTED,
+                    1, DeviceTrustStatus.SUSPENDED, NOW, "security review"));
+            return null;
+        });
+        var persisted = unitOfWork.execute(TENANT, () -> lifecycle.find(TENANT, device.id(), 1).orElseThrow());
+        assertEquals(DeviceTrustStatus.SUSPENDED, persisted.status());
+        assertTrue(unitOfWork.execute(TENANT, () -> lifecycle.findTrusted(TENANT, device.id()).isEmpty()));
+        assertTrue(unitOfWork.execute(OTHER, () -> lifecycle.find(OTHER, device.id(), 1).isEmpty()));
+
+        assertThrows(java.sql.SQLException.class, () -> {
+            try (Connection admin = adminConnection();
+                 var statement = admin.prepareStatement("""
+                    UPDATE access_control_device_trust_lifecycle_audit
+                       SET reason = 'rewritten'
+                     WHERE audit_id = ?
+                    """)) {
+                statement.setObject(1, auditId);
+                statement.executeUpdate();
+            }
+        });
+    }
+
     private AccessDevice activeDevice() {
         return AccessDevice.draft(AccessDeviceId.generate(), FacilityId.generate(), "North lobby controller",
                 Set.of(DeviceCapability.CONTROLLER, DeviceCapability.DOOR_SENSOR), Set.of()).activate();
@@ -159,6 +197,14 @@ class JdbcAccessDeviceRepositoryPostgresTest {
         }
         for (String command : sql.split(";")) {
             if (!command.isBlank()) statement.execute(command);
+        }
+    }
+
+
+    private static void applyMigrationAsScript(Statement statement, String resource) throws Exception {
+        try (InputStream input = JdbcAccessDeviceRepositoryPostgresTest.class.getResourceAsStream(resource)) {
+            assertNotNull(input, "Missing migration " + resource);
+            statement.execute(new String(input.readAllBytes(), StandardCharsets.UTF_8));
         }
     }
 
