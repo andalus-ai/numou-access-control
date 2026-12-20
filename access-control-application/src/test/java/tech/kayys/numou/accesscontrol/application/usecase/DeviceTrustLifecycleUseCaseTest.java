@@ -43,7 +43,10 @@ class DeviceTrustLifecycleUseCaseTest {
         state.rows.put(1L, binding(1, "a"));
         var useCase = new RotateDeviceKey((tenant, actor, device) -> assertEquals(ACTOR, actor),
                 challenges, (candidate, signature) -> signature.length == 1,
-                new tech.kayys.numou.accesscontrol.application.port.AccessDeviceRepository() {\n                    @Override public void save(TenantId tenant, AccessDevice device) {}\n                    @Override public Optional<AccessDevice> find(TenantId tenant, AccessDeviceId id) { return Optional.of(activeDevice()); }\n                },
+                new tech.kayys.numou.accesscontrol.application.port.AccessDeviceRepository() {
+                    @Override public void save(TenantId tenant, AccessDevice device) {}
+                    @Override public Optional<AccessDevice> find(TenantId tenant, AccessDeviceId id) { return Optional.of(activeDevice()); }
+                },
                 (tenant, value) -> state.rows.put(value.generation(), value),
                 state, transaction(), CLOCK);
 
@@ -68,7 +71,10 @@ class DeviceTrustLifecycleUseCaseTest {
         var state = new Lifecycle();
         state.rows.put(1L, binding(1, "a"));
         var useCase = new RotateDeviceKey((tenant, actor, device) -> {}, challenges,
-                (candidate, signature) -> false, new tech.kayys.numou.accesscontrol.application.port.AccessDeviceRepository() {\n                    @Override public void save(TenantId tenant, AccessDevice device) {}\n                    @Override public Optional<AccessDevice> find(TenantId tenant, AccessDeviceId id) { return Optional.of(activeDevice()); }\n                },
+                (candidate, signature) -> false, new tech.kayys.numou.accesscontrol.application.port.AccessDeviceRepository() {
+                    @Override public void save(TenantId tenant, AccessDevice device) {}
+                    @Override public Optional<AccessDevice> find(TenantId tenant, AccessDeviceId id) { return Optional.of(activeDevice()); }
+                },
                 (tenant, value) -> fail("New binding must not be inserted"), state, transaction(), CLOCK);
         assertThrows(SecurityException.class, () -> useCase.rotate(new RotateDeviceKey.Command(TENANT, ACTOR,
                 DEVICE, challenge.id(), challenge.fingerprint(), new byte[]{7}, "compromised key")));
