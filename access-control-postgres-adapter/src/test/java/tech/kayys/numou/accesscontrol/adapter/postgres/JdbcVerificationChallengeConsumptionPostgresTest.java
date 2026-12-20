@@ -118,6 +118,16 @@ class JdbcVerificationChallengeConsumptionPostgresTest {
     }
 
     @Test
+    void sameChallengeKeyWithChangedFingerprintIsRejected() {
+        Fixture fixture = fixture(Instant.now().minusSeconds(5), Instant.now().plusSeconds(300));
+        register(fixture);
+        assertEquals(ConsumptionResult.CONSUMED,
+            consume(fixture, "assertion-original", "stable-key", "original-fingerprint"));
+        assertEquals(ConsumptionResult.IDEMPOTENCY_CONFLICT,
+            consume(fixture, "assertion-changed", "stable-key", "changed-fingerprint"));
+    }
+
+    @Test
     void assertionCannotBeConsumedByTwoDifferentChallenges() {
         Fixture first = fixture(Instant.now().minusSeconds(5), Instant.now().plusSeconds(300));
         Fixture second = fixture(Instant.now().minusSeconds(5), Instant.now().plusSeconds(300));
