@@ -94,7 +94,7 @@ public final class JdbcVerificationChallengeConsumption implements VerificationC
                 assertion.setObject(1, command.tenantId().value());
                 assertion.setString(2, command.assertionId());
                 assertion.setObject(3, java.util.UUID.fromString(command.challengeId()));
-                assertion.setString(4, command.attemptId());
+                assertion.setObject(4, java.util.UUID.fromString(command.attemptId()));
                 assertion.setTimestamp(5, Timestamp.from(command.completedAt()));
                 if (assertion.executeUpdate() != 1) return ConsumptionResult.ASSERTION_REPLAY;
             }
