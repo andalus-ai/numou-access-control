@@ -58,3 +58,25 @@ CREATE POLICY access_control_verification_assertion_tenant_policy
     ON access_control_verification_assertion
     USING (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid)
     WITH CHECK (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
+
+-- Idempotency keys are operation-scoped per tenant, not per challenge.
+-- This prevents the same caller key being reused against a different challenge.
+CREATE TABLE IF NOT EXISTS access_control_verification_consumption_idempotency (
+    tenant_id uuid NOT NULL,
+    idempotency_key varchar(256) NOT NULL,
+    challenge_id uuid NOT NULL,
+    request_fingerprint varchar(128) NOT NULL,
+    claimed_at timestamptz NOT NULL,
+    PRIMARY KEY (tenant_id, idempotency_key),
+    FOREIGN KEY (tenant_id, challenge_id)
+      REFERENCES access_control_verification_challenge (tenant_id, challenge_id)
+);
+
+ALTER TABLE access_control_verification_consumption_idempotency ENABLE ROW LEVEL SECURITY;
+ALTER TABLE access_control_verification_consumption_idempotency FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS access_control_verification_consumption_idempotency_tenant_policy
+    ON access_control_verification_consumption_idempotency;
+CREATE POLICY access_control_verification_consumption_idempotency_tenant_policy
+    ON access_control_verification_consumption_idempotency
+    USING (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid)
+    WITH CHECK (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
