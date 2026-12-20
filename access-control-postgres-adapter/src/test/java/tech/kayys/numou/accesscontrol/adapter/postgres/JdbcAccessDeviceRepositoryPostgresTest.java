@@ -36,6 +36,7 @@ class JdbcAccessDeviceRepositoryPostgresTest {
     @BeforeEach
     void prepare() throws Exception {
         try (Connection admin = adminConnection(); Statement statement = admin.createStatement()) {
+            statement.execute("DROP TABLE IF EXISTS access_control_device_trust_lifecycle_audit CASCADE");
             statement.execute("DROP TABLE IF EXISTS access_control_device CASCADE");
             statement.execute("DROP TABLE IF EXISTS access_control_device_enrollment_challenge CASCADE");
             statement.execute("DROP TABLE IF EXISTS access_control_device_trust_binding CASCADE");
