@@ -49,7 +49,8 @@ class JdbcVerificationChallengeConsumptionPostgresTest {
              Statement statement = connection.createStatement();
              var input = JdbcVerificationChallengeConsumptionPostgresTest.class
                  .getResourceAsStream("/db/migration/V3__verification_challenge_consumption.sql")) {
-            String migration = new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            String migration = new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)
+                .replaceAll("(?m)^\\s*--.*$", "");
             for (String sql : migration.split(";")) {
                 if (!sql.isBlank()) statement.execute(sql);
             }
