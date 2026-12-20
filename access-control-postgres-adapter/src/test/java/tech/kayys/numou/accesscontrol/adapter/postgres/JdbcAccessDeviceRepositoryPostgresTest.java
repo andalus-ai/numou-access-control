@@ -163,7 +163,7 @@ class JdbcAccessDeviceRepositoryPostgresTest {
         });
         var persisted = unitOfWork.execute(TENANT, () -> lifecycle.find(TENANT, device.id(), 1).orElseThrow());
         assertEquals(DeviceTrustStatus.SUSPENDED, persisted.status());
-        assertTrue(unitOfWork.execute(TENANT, () -> lifecycle.findTrusted(TENANT, device.id()).isEmpty()));
+        assertTrue(unitOfWork.execute(TENANT, () -> lifecycle.findCurrentForRotation(TENANT, device.id()).orElseThrow().status() == DeviceTrustStatus.SUSPENDED));
         assertTrue(unitOfWork.execute(OTHER, () -> lifecycle.find(OTHER, device.id(), 1).isEmpty()));
 
         assertThrows(java.sql.SQLException.class, () -> {
