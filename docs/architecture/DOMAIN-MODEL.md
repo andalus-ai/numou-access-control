@@ -370,6 +370,9 @@ The application adapter generates the nonce using a cryptographically secure sou
 
 ## Durable challenge consumption and assertion replay protection
 
+Idempotency is scoped to the tenant-wide challenge-consumption operation rather than to an individual challenge. A dedicated receipt keyed by (tenant, idempotency key) binds the key to one challenge and one immutable request fingerprint. Reusing the key for another challenge or a different fingerprint is a conflict. This avoids accepting a duplicate caller key merely because it targets a different challenge row.
+
+
 The application port `VerificationChallengeConsumptionPort` and PostgreSQL adapter persist a tenant-scoped challenge receipt and atomically consume it. A consume request is bound to challenge, attempt, canonical opaque subject reference, factor, nonce digest, assertion ID, idempotency key, request fingerprint and completion instant. The adapter locks the challenge row, verifies every binding and expiry, inserts the assertion receipt under a tenant-scoped unique key, then marks the challenge completed. All writes require the existing tenant-scoped JDBC unit of work and therefore commit or roll back together.
 
 The schema enforces one assertion per tenant/challenge and one use of each assertion ID per tenant. Forced row-level security protects both tables. An identical idempotent retry returns a replay result; reusing the key with a different request fingerprint is a conflict. A duplicate assertion, completed challenge, binding mismatch or expiry is never accepted as verification. The request fingerprint must be computed from canonical verified request fields by the application and must not contain raw secrets.
