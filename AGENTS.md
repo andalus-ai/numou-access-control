@@ -153,3 +153,16 @@ A non-trivial PR must state the problem and evidence; owning capability and boun
 - Enforce bounded challenge lifetime and explicit clock-skew policy at the adapter boundary. Do not silently extend an expired challenge.
 - Challenge delivery is an application/provider responsibility; do not put SMS, email, push, WebAuthn, biometric SDK or reader protocol code in the domain.
 - Preserve idempotent completion semantics: same idempotency key and same immutable result may replay the original result; a different assertion for a consumed challenge is a conflict.
+
+
+## Durable verification challenge consumption (M1.11)
+
+- Register and consume challenge records only inside the active `JdbcAccessControlUnitOfWork`; the adapter must not acquire/commit a second connection.
+- Use `VerificationChallengeConsumptionPort` from the application layer and its PostgreSQL adapter for atomic one-time consumption. The tenant-scoped challenge row is locked with `SELECT ... FOR UPDATE`; assertion identity and challenge consumption are protected by database uniqueness constraints.
+- Pass only canonical opaque subject references (kind + reference), never names, email addresses, phone numbers or other profile data.
+- The request fingerprint must be a stable cryptographic digest of the immutable verified consume request; never include raw nonce, PIN, OTP, biometric material or provider secrets in it.
+- Compare nonce digests using a constant-time comparison. The adapter stores only the digest and never receives the raw nonce.
+- A successful consume, assertion receipt and challenge completion must share one transaction. Any later evidence registration/application effect must be composed in that same caller-owned transaction before commit; do not treat challenge consumption alone as an access grant.
+- Same idempotency key + same fingerprint may replay; same key + different fingerprint is a conflict. A consumed challenge or reused assertion under another key is not a grant.
+- Keep challenge and assertion rows under forced tenant RLS. All calls require the active tenant context established by the shared unit of work.
+- Integration tests against PostgreSQL must cover concurrent consumes, duplicate assertion IDs, same-key replay, fingerprint conflict, expiry, binding mismatch, and cross-tenant isolation before enabling production MFA flows.
