@@ -156,6 +156,10 @@ A non-trivial PR must state the problem and evidence; owning capability and boun
 
 
 ## Durable verification challenge consumption (M1.11)
+- Scope challenge-consumption idempotency keys to the entire tenant operation, not merely one challenge. A tenant must not reuse one key against a different challenge; persist the key + challenge + request fingerprint in the dedicated consumption-idempotency receipt table.
+- Release a newly claimed idempotency receipt if the assertion is already consumed, while preserving transaction atomicity. Do not leave a false successful claim behind.
+- Schema contract tests are useful regression guards but do not replace PostgreSQL execution, RLS-role tests or concurrent integration tests.
+
 
 - Register and consume challenge records only inside the active `JdbcAccessControlUnitOfWork`; the adapter must not acquire/commit a second connection.
 - Use `VerificationChallengeConsumptionPort` from the application layer and its PostgreSQL adapter for atomic one-time consumption. The tenant-scoped challenge row is locked with `SELECT ... FOR UPDATE`; assertion identity and challenge consumption are protected by database uniqueness constraints.
