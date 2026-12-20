@@ -25,8 +25,15 @@ CREATE POLICY access_control_device_tenant_policy ON access_control_device
     USING (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid)
     WITH CHECK (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
 
--- The key-binding row remains the sole trust-generation record. This FK prevents
--- trust material from being attached to an unregistered or cross-tenant device.
+-- Enrollment challenges and key bindings must reference a canonical registration.
+-- NOT VALID preserves legacy rows created before the device registry was persisted;
+-- PostgreSQL still enforces both constraints for all new/changed rows.
+ALTER TABLE access_control_device_enrollment_challenge
+    ADD CONSTRAINT access_control_enrollment_device_fk
+    FOREIGN KEY (tenant_id, device_id)
+    REFERENCES access_control_device (tenant_id, device_id)
+    DEFERRABLE INITIALLY IMMEDIATE NOT VALID;
+
 ALTER TABLE access_control_device_trust_binding
     ADD CONSTRAINT access_control_device_trust_binding_device_fk
     FOREIGN KEY (tenant_id, device_id)
