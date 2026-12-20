@@ -140,3 +140,16 @@ A non-trivial PR must state the problem and evidence; owning capability and boun
 - Verify signatures over canonical, versioned event bytes using a protected KMS/HSM/device-key adapter; do not implement cryptography in domain code.
 - Enforce proof-of-possession during enrollment, operator authorization, one-time challenge expiry, key rotation/revocation, nonce/sequence replay protection and transactional event receipts before production ingestion.
 - Do not enable production ingestion with only a registry row or ACTIVE trust flag; require a concrete verifier and authenticated principal binding.
+
+
+## Verification challenges and anti-replay (M1.10)
+
+- A verification challenge is short-lived, single-use and bound to tenant, canonical subject, access attempt and required factor.
+- Generate nonces with a cryptographically secure random source in an application/crypto adapter. Persist only a one-way cryptographic digest; never log or persist the raw nonce.
+- Provider challenge references are opaque correlation values, not proof of verification.
+- Verify provider signature/authenticated channel, issuer, audience, nonce digest, challenge ID, tenant/subject/attempt binding, factor, result and assertion validity before accepting evidence.
+- Challenge completion and assertion/nonce consumption must be one atomic tenant-scoped transaction with a uniqueness constraint. Domain lifecycle methods alone do not prevent concurrent replay.
+- Treat timeout, cancellation, expiry, duplicate consumption and provider unavailability as non-grants. Pending/incomplete verification is INDETERMINATE.
+- Enforce bounded challenge lifetime and explicit clock-skew policy at the adapter boundary. Do not silently extend an expired challenge.
+- Challenge delivery is an application/provider responsibility; do not put SMS, email, push, WebAuthn, biometric SDK or reader protocol code in the domain.
+- Preserve idempotent completion semantics: same idempotency key and same immutable result may replay the original result; a different assertion for a consumed challenge is a conflict.
