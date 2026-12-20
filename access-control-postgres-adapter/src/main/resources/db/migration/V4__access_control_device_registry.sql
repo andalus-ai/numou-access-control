@@ -31,4 +31,4 @@ ALTER TABLE access_control_device_trust_binding
     ADD CONSTRAINT access_control_device_trust_binding_device_fk
     FOREIGN KEY (tenant_id, device_id)
     REFERENCES access_control_device (tenant_id, device_id)
-    DEFERRABLE INITIALLY IMMEDIATE;
+    DEFERRABLE INITIALLY IMMEDIATE NOT VALID;
