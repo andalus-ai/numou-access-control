@@ -44,6 +44,14 @@ public final class AccessDevice {
             AccessDeviceStatus.DRAFT);
     }
 
+    /** Rehydrates an authoritative tenant-scoped registration from persistence. */
+    public static AccessDevice restore(AccessDeviceId id, FacilityId facilityId, String name,
+                                     Set<DeviceCapability> capabilities,
+                                     Set<CredentialPresentationMode> presentationModes,
+                                     AccessDeviceStatus status) {
+        return new AccessDevice(id, facilityId, name, capabilities, presentationModes, status);
+    }
+
     public static AccessDevice draft(FacilityId facilityId, String name,
                                      Set<DeviceCapability> capabilities,
                                      Set<CredentialPresentationMode> presentationModes) {
