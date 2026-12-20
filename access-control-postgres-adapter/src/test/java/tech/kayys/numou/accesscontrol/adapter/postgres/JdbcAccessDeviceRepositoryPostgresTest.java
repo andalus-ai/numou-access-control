@@ -1,0 +1,153 @@
+package tech.kayys.numou.accesscontrol.adapter.postgres;
+
+import static org.junit.jupiter.api.Assertions.*;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.Statement;
+import java.time.Instant;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.postgresql.ds.PGSimpleDataSource;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import tech.kayys.numou.accesscontrol.application.port.DeviceSessionTrustState;
+import tech.kayys.numou.accesscontrol.domain.*;
+import tech.kayys.numou.foundation.domain.tenant.TenantId;
+
+@Testcontainers(disabledWithoutDocker = true)
+class JdbcAccessDeviceRepositoryPostgresTest {
+    @Container
+    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
+            .withDatabaseName("access_control").withUsername("postgres").withPassword("postgres");
+
+    private static final TenantId TENANT = TenantId.of(UUID.fromString("a8f1c1a2-7d31-4d2c-8c51-8d14e9a81234"));
+    private static final TenantId OTHER = TenantId.of(UUID.fromString("b8f1c1a2-7d31-4d2c-8c51-8d14e9a81234"));
+    private static final Instant NOW = Instant.parse("2026-12-20T10:00:00Z");
+
+    private JdbcAccessControlUnitOfWork unitOfWork;
+    private JdbcAccessDeviceRepository devices;
+    private JdbcDeviceTrustBindingRepository bindings;
+
+    @BeforeEach
+    void prepare() throws Exception {
+        try (Connection admin = adminConnection(); Statement statement = admin.createStatement()) {
+            statement.execute("DROP TABLE IF EXISTS access_control_device CASCADE");
+            statement.execute("DROP TABLE IF EXISTS access_control_device_enrollment_challenge CASCADE");
+            statement.execute("DROP TABLE IF EXISTS access_control_device_trust_binding CASCADE");
+            statement.execute("DROP ROLE IF EXISTS access_app");
+            applyMigration(statement, "/db/migration/V2__device_enrollment_and_trust_bindings.sql");
+            applyMigration(statement, "/db/migration/V4__access_control_device_registry.sql");
+            statement.execute("CREATE ROLE access_app LOGIN PASSWORD 'access_app'");
+            statement.execute("GRANT SELECT, INSERT, UPDATE ON access_control_device, access_control_device_trust_binding TO access_app");
+        }
+        PGSimpleDataSource dataSource = new PGSimpleDataSource();
+        dataSource.setUrl(POSTGRES.getJdbcUrl());
+        dataSource.setUser("access_app");
+        dataSource.setPassword("access_app");
+        unitOfWork = new JdbcAccessControlUnitOfWork(dataSource);
+        devices = new JdbcAccessDeviceRepository(unitOfWork);
+        bindings = new JdbcDeviceTrustBindingRepository(unitOfWork);
+    }
+
+    @Test
+    void resolvesExactTenantDeviceAndTrustedKeyGeneration() {
+        AccessDevice device = activeDevice();
+        DeviceTrustBinding binding = trustedBinding(device.id(), 1);
+        unitOfWork.execute(TENANT, () -> {
+            devices.save(TENANT, device);
+            bindings.insert(TENANT, binding);
+            return null;
+        });
+
+        DeviceSessionTrustState state = unitOfWork.execute(TENANT,
+                () -> devices.find(TENANT, device.id(), 1).orElseThrow());
+        assertEquals(device.id(), state.device().id());
+        assertEquals(AccessDeviceStatus.ACTIVE, state.device().status());
+        assertEquals(DeviceTrustStatus.TRUSTED, state.binding().status());
+        assertEquals(1, state.binding().generation());
+        assertTrue(state.binding().isTrustedAt(NOW));
+    }
+
+    @Test
+    void doesNotResolveDifferentKeyGenerationOrTenant() {
+        AccessDevice device = activeDevice();
+        unitOfWork.execute(TENANT, () -> {
+            devices.save(TENANT, device);
+            bindings.insert(TENANT, trustedBinding(device.id(), 1));
+            return null;
+        });
+
+        assertTrue(unitOfWork.execute(TENANT, () -> devices.find(TENANT, device.id(), 2).isEmpty()));
+        assertTrue(unitOfWork.execute(OTHER, () -> devices.find(OTHER, device.id(), 1).isEmpty()));
+        assertTrue(unitOfWork.execute(OTHER, () -> devices.find(OTHER, device.id()).isEmpty()));
+    }
+
+    @Test
+    void returnsInactiveDeviceAndSuspendedBindingAsAuthoritativeNegativeState() {
+        AccessDevice device = activeDevice().suspend();
+        DeviceTrustBinding binding = trustedBinding(device.id(), 1).suspend();
+        unitOfWork.execute(TENANT, () -> {
+            devices.save(TENANT, device);
+            // Insert as TRUSTED, then transition through the tenant-scoped lifecycle update.
+            bindings.insert(TENANT, trustedBinding(device.id(), 1));
+            try (var statement = unitOfWork.currentConnection(TENANT).prepareStatement("""
+                    UPDATE access_control_device_trust_binding
+                    SET status = 'SUSPENDED'
+                    WHERE tenant_id = ? AND device_id = ? AND key_generation = ?
+                    """)) {
+                statement.setObject(1, TENANT.value());
+                statement.setObject(2, device.id().value());
+                statement.setLong(3, 1);
+                statement.executeUpdate();
+            } catch (Exception failure) {
+                throw new IllegalStateException(failure);
+            }
+            return null;
+        });
+
+        var state = unitOfWork.execute(TENANT, () -> devices.find(TENANT, device.id(), 1).orElseThrow());
+        assertEquals(AccessDeviceStatus.SUSPENDED, state.device().status());
+        assertEquals(DeviceTrustStatus.SUSPENDED, state.binding().status());
+        assertFalse(state.binding().isTrustedAt(NOW));
+    }
+
+    @Test
+    void deviceAndTrustBindingMustShareTenantScopedRegistration() {
+        AccessDevice device = activeDevice();
+        assertThrows(IllegalStateException.class, () -> unitOfWork.execute(TENANT, () -> {
+            bindings.insert(TENANT, trustedBinding(device.id(), 1));
+            return null;
+        }));
+    }
+
+    private AccessDevice activeDevice() {
+        return AccessDevice.draft(AccessDeviceId.generate(), FacilityId.generate(), "North lobby controller",
+                Set.of(DeviceCapability.CONTROLLER, DeviceCapability.DOOR_SENSOR), Set.of()).activate();
+    }
+
+    private DeviceTrustBinding trustedBinding(AccessDeviceId deviceId, long generation) {
+        return DeviceTrustBinding.pending(deviceId, new DeviceKeyReference("kms://access/device/" + generation),
+                new DeviceKeyFingerprint("sha256:" + String.format("%064x", generation)),
+                generation, NOW.minusSeconds(60), null).trust();
+    }
+
+    private static void applyMigration(Statement statement, String resource) throws Exception {
+        String sql;
+        try (InputStream input = JdbcAccessDeviceRepositoryPostgresTest.class.getResourceAsStream(resource)) {
+            assertNotNull(input, "Missing migration " + resource);
+            sql = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        for (String command : sql.split(";")) {
+            if (!command.isBlank()) statement.execute(command);
+        }
+    }
+
+    private Connection adminConnection() throws Exception {
+        return DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+    }
+}
