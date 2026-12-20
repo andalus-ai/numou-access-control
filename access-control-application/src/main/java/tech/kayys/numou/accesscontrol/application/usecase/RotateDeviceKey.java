@@ -48,7 +48,8 @@ public final class RotateDeviceKey {
         DeviceEnrollmentChallenge challenge = transaction.execute(command.tenantId(),
                 () -> challenges.find(command.tenantId(), command.challengeId())
                         .orElseThrow(() -> new IllegalArgumentException("Rotation challenge not found")));
-        if (!challenge.deviceId().equals(command.deviceId())
+        if (!challenge.tenantId().equals(command.tenantId())
+                || !challenge.deviceId().equals(command.deviceId())
                 || !challenge.fingerprint().equals(command.fingerprint())
                 || !challenge.operatorReference().equals(command.operatorReference()))
             throw new SecurityException("Rotation challenge binding mismatch");
