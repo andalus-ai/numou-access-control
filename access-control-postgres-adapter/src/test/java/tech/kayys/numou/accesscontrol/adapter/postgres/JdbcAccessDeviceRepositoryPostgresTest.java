@@ -90,7 +90,6 @@ class JdbcAccessDeviceRepositoryPostgresTest {
     @Test
     void returnsInactiveDeviceAndSuspendedBindingAsAuthoritativeNegativeState() {
         AccessDevice device = activeDevice().suspend();
-        DeviceTrustBinding binding = trustedBinding(device.id(), 1).suspend();
         unitOfWork.execute(TENANT, () -> {
             devices.save(TENANT, device);
             // Insert as TRUSTED, then transition through the tenant-scoped lifecycle update.
