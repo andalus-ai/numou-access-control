@@ -178,3 +178,24 @@ A non-trivial PR must state the problem and evidence; owning capability and boun
 - The host vault must tenant-bind opaque references, enforce expiry, return a fresh caller-owned nonce buffer, protect data at rest and clear transient copies. The host key resolver must bind the resolved key to the authenticated enrollment session and registered device.
 - Algorithm choice is per deployed device capability and cryptographic policy. Do not assume Ed25519 or any other algorithm is supported by all readers/controllers.
 - The verifier does not provide certificate-path validation, mTLS/session binding, KMS/HSM custody, revocation propagation or hardware interoperability. Keep production enrollment and inbound ingestion disabled until those controls and end-to-end tests exist.
+
+
+## Authenticated device sessions (M1.23)
+- Build TransportConnectionContext only from the live server-side transport handshake. Never deserialize it from request payloads or trust client-supplied device identity headers.
+- DeviceTransportAuthenticator is a host security boundary: validate certificate chain/trust anchors, EKU/key usage, validity, revocation, tenant/device mapping and session/channel binding before returning AuthenticatedDevicePeer.
+- AuthenticateDeviceSession requires a trusted tenant context, verifies the peer's channel-binding reference equals the current connection's reference, then loads the canonical registration and exact key generation through a tenant-scoped DeviceSessionTrustStateRepository.
+- Require AccessDeviceStatus.ACTIVE and DeviceTrustBinding.isTrustedAt(now), including exact key reference, fingerprint and generation match. Do not rely on cached state without a documented bounded revocation propagation policy.
+- VerifiedDeviceSession is an in-process short-lived assertion, not a bearer token or client DTO. Downstream handlers must validate its expiry and compare its channel-binding reference with the current live connection on every event.
+- If TLS terminates at a gateway, authenticate the gateway-to-service hop and protect the original peer identity assertion against header spoofing, replay and substitution. Strip untrusted identity headers at the edge.
+- This contract does not implement TLS, certificate path validation, OCSP/CRL, device protocol or hardware support. Do not enable production ingestion until a concrete host adapter and replay/order/transactional recovery tests exist.
+
+
+## Authenticated inbound device event gate (M1.24)
+- External controller and sensor ingress must invoke `ProcessAuthenticatedAccessInboundEvent`; do not expose `ProcessAccessInboundEventTransactionally` directly to an untrusted network adapter.
+- Authenticate the live server-side transport and load current tenant-scoped device/key trust state before inbox arrival or claim.
+- Bind `ControllerAccessAcknowledged.controllerDeviceId` or `AccessPointStateObserved.sourceDeviceId` to the authenticated `VerifiedDeviceSession.deviceId`. Payload identity is a comparison target only, never authentication evidence.
+- Re-check the session lifetime and channel-binding reference against the current live connection for every event.
+- Reject tenant/source mismatch, inactive device, non-trusted/expired key and unsupported event before touching inbox state.
+- Preserve the shared Core inbox and the JDBC atomic domain-effect + inbox-completion transaction. No local inbox, lease table or transaction manager.
+- Downstream JDBC handlers still validate authoritative request/access-point relationships, source sequence/watermarks and domain-side replay receipts in the same transaction.
+- Do not add caching without a documented revocation SLA, invalidation path and tests. Keep production ingress disabled until concrete transport, nonce custody, key custody, trusted handler and end-to-end recovery adapters are deployed and verified.
