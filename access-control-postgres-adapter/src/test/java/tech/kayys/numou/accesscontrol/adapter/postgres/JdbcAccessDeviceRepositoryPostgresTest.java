@@ -124,6 +124,22 @@ class JdbcAccessDeviceRepositoryPostgresTest {
         }));
     }
 
+    @Test
+    void enrollmentChallengeMustReferenceRegisteredDevice() {
+        var deviceId = AccessDeviceId.generate();
+        var challenge = tech.kayys.numou.accesscontrol.domain.DeviceEnrollmentChallenge.issue(
+                TENANT, tech.kayys.numou.accesscontrol.domain.DeviceEnrollmentChallengeId.generate(),
+                deviceId, new DeviceKeyReference("kms://access/unregistered"),
+                new DeviceKeyFingerprint("sha256:" + "c".repeat(64)), 1,
+                "operator:1", "nonce-ref:" + UUID.randomUUID(), "sha256:" + "d".repeat(64),
+                NOW.minusSeconds(10), NOW.plusSeconds(120));
+        var repository = new JdbcAccessEnrollmentChallengeRepository(unitOfWork);
+        assertThrows(IllegalStateException.class, () -> unitOfWork.execute(TENANT, () -> {
+            repository.insert(challenge);
+            return null;
+        }));
+    }
+
     private AccessDevice activeDevice() {
         return AccessDevice.draft(AccessDeviceId.generate(), FacilityId.generate(), "North lobby controller",
                 Set.of(DeviceCapability.CONTROLLER, DeviceCapability.DOOR_SENSOR), Set.of()).activate();
