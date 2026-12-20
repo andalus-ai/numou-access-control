@@ -34,6 +34,33 @@ public record DeviceTrustLifecycleAudit(
         Objects.requireNonNull(resultingStatus);
         Objects.requireNonNull(occurredAt);
         reason = token(reason, "Reason");
+        switch (action) {
+            case ROTATED -> {
+                if (previousGeneration == null
+                        || (previousStatus != DeviceTrustStatus.TRUSTED && previousStatus != DeviceTrustStatus.SUSPENDED)
+                        || resultingGeneration != previousGeneration + 1
+                        || resultingStatus != DeviceTrustStatus.TRUSTED)
+                    throw new IllegalArgumentException("Rotation audit must replace the prior trusted/suspended generation with its next trusted generation");
+            }
+            case SUSPENDED -> {
+                if (previousGeneration == null || previousStatus != DeviceTrustStatus.TRUSTED
+                        || resultingGeneration != previousGeneration || resultingStatus != DeviceTrustStatus.SUSPENDED)
+                    throw new IllegalArgumentException("Suspension audit must record TRUSTED to SUSPENDED for the same generation");
+            }
+            case RESUMED -> {
+                if (previousGeneration == null || previousStatus != DeviceTrustStatus.SUSPENDED
+                        || resultingGeneration != previousGeneration || resultingStatus != DeviceTrustStatus.TRUSTED)
+                    throw new IllegalArgumentException("Resumption audit must record SUSPENDED to TRUSTED for the same generation");
+            }
+            case REVOKED -> {
+                if (previousGeneration == null
+                        || (previousStatus != DeviceTrustStatus.TRUSTED
+                            && previousStatus != DeviceTrustStatus.SUSPENDED
+                            && previousStatus != DeviceTrustStatus.PENDING_VERIFICATION)
+                        || resultingGeneration != previousGeneration || resultingStatus != DeviceTrustStatus.REVOKED)
+                    throw new IllegalArgumentException("Revocation audit must record an existing generation becoming REVOKED");
+            }
+        }
     }
     private static String token(String value, String label) {
         Objects.requireNonNull(value, label + " must not be null");
