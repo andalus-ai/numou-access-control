@@ -37,12 +37,14 @@ public final class JdbcDeviceTrustLifecycleRepository implements DeviceTrustLife
     }
 
     @Override
-    public Optional<DeviceTrustBinding> findTrusted(TenantId tenantId, AccessDeviceId deviceId) {
+    public Optional<DeviceTrustBinding> findCurrentForRotation(TenantId tenantId, AccessDeviceId deviceId) {
         var connection = unitOfWork.currentConnection(tenantId);
         try (var statement = connection.prepareStatement("""
                 SELECT key_reference, key_fingerprint, key_generation, status, valid_from, expires_at
                   FROM access_control_device_trust_binding
-                 WHERE tenant_id = ? AND device_id = ? AND status = 'TRUSTED'
+                 WHERE tenant_id = ? AND device_id = ? AND status IN ('TRUSTED', 'SUSPENDED')
+                 ORDER BY key_generation DESC
+                 LIMIT 1
                  FOR UPDATE
                 """)) {
             statement.setObject(1, tenantId.value());
