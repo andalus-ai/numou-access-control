@@ -120,8 +120,8 @@ class DeviceTrustLifecycleUseCaseTest {
         @Override public Optional<DeviceTrustBinding> find(TenantId tenantId, AccessDeviceId deviceId, long generation) {
             return Optional.ofNullable(rows.get(generation));
         }
-        @Override public Optional<DeviceTrustBinding> findTrusted(TenantId tenantId, AccessDeviceId deviceId) {
-            return rows.values().stream().filter(row -> row.status() == DeviceTrustStatus.TRUSTED).findFirst();
+        @Override public Optional<DeviceTrustBinding> findCurrentForRotation(TenantId tenantId, AccessDeviceId deviceId) {
+            return rows.values().stream().filter(row -> row.status() == DeviceTrustStatus.TRUSTED || row.status() == DeviceTrustStatus.SUSPENDED).max(Comparator.comparingLong(DeviceTrustBinding::generation));
         }
         @Override public boolean transition(TenantId tenantId, AccessDeviceId deviceId, long generation,
                 DeviceTrustStatus expected, DeviceTrustStatus next, Instant at) {
