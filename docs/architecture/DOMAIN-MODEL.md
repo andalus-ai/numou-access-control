@@ -359,3 +359,10 @@ Access lifecycle facts are exposed as version-1 Numou BusinessEvent contracts: a
 The shared Numou Event Domain and Reliability capabilities own envelopes, outbox/inbox APIs, idempotency stores, relay/consumer processing and PostgreSQL persistence. Access Control must not duplicate these facilities. The shared InboxStorePort currently accepts a single event key rather than tenant plus event ID, so AccessEventInboxKey composes tenant UUID and event UUID into a stable storage key. Tenant metadata must still be validated independently before processing.
 
 Durable publication and consumption are not implemented by these domain contracts. The future application module must append outbox records in the same transaction as originating access state changes, process inbound facts through the shared leased inbox, and use tenant-scoped idempotency. Delivery remains at-least-once. Late facts are retained for audit, while operational projections must prevent older observations from overwriting newer state.
+
+
+## Verification challenge lifecycle
+
+`VerificationChallenge` is a short-lived, single-use challenge bound to tenant, canonical subject, access attempt and required factor. It retains only a nonce digest and opaque provider challenge reference. Its lifecycle is PENDING to exactly one of COMPLETED, EXPIRED or CANCELLED. Completion requires an assertion reference and a completion instant inside the challenge validity interval.
+
+The application adapter generates the nonce using a cryptographically secure source, stores only its digest, validates provider authenticity/issuer/audience/challenge/nonce and subject-attempt bindings, and atomically consumes the challenge and assertion identifier in one tenant-scoped transaction. A domain transition is not durable replay protection; concurrent consumption requires persistence uniqueness/locking. Provider references and client-supplied status flags are never verification evidence.
