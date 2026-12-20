@@ -69,19 +69,19 @@ public final class RotateDeviceKey {
                     .orElseThrow(() -> new IllegalStateException("Registered device not found"));
             if (device.status() != AccessDeviceStatus.ACTIVE)
                 throw new IllegalStateException("Only an active device can rotate its key");
-            DeviceTrustBinding previous = lifecycle.findTrusted(command.tenantId(), command.deviceId())
+            DeviceTrustBinding previous = lifecycle.findCurrentForRotation(command.tenantId(), command.deviceId())
                     .orElseThrow(() -> new IllegalStateException("No currently trusted key generation"));
             if (challenge.generation() != previous.generation() + 1)
                 throw new IllegalStateException("Rotation generation must be exactly the next generation");
             if (!lifecycle.transition(command.tenantId(), command.deviceId(), previous.generation(),
-                    DeviceTrustStatus.TRUSTED, DeviceTrustStatus.REVOKED, completedAt))
+                    previous.status(), DeviceTrustStatus.REVOKED, completedAt))
                 throw new IllegalStateException("Current key generation changed concurrently");
             DeviceTrustBinding next = DeviceTrustBinding.pending(command.deviceId(), challenge.keyReference(),
                     challenge.fingerprint(), challenge.generation(), completedAt, null).trust();
             bindings.insert(command.tenantId(), next);
             lifecycle.append(new DeviceTrustLifecycleAudit(UUID.randomUUID(), command.tenantId(),
                     command.deviceId(), command.operatorReference(), DeviceTrustLifecycleAction.ROTATED,
-                    previous.generation(), DeviceTrustStatus.TRUSTED, next.generation(),
+                    previous.generation(), previous.status(), next.generation(),
                     DeviceTrustStatus.TRUSTED, completedAt, command.reason()));
             return next;
         });
