@@ -85,6 +85,38 @@ public final class JdbcVerificationChallengeConsumption implements VerificationC
                 }
             }
 
+            try (var claim = connection.prepareStatement("""
+                INSERT INTO access_control_verification_consumption_idempotency
+                    (tenant_id, idempotency_key, challenge_id, request_fingerprint, claimed_at)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT (tenant_id, idempotency_key) DO NOTHING
+                """)) {
+                claim.setObject(1, command.tenantId().value());
+                claim.setString(2, command.idempotencyKey());
+                claim.setObject(3, java.util.UUID.fromString(command.challengeId()));
+                claim.setString(4, command.requestFingerprint());
+                claim.setTimestamp(5, Timestamp.from(command.completedAt()));
+                if (claim.executeUpdate() != 1) {
+                    try (var existing = connection.prepareStatement("""
+                        SELECT challenge_id, request_fingerprint
+                          FROM access_control_verification_consumption_idempotency
+                         WHERE tenant_id = ? AND idempotency_key = ?
+                        """)) {
+                        existing.setObject(1, command.tenantId().value());
+                        existing.setString(2, command.idempotencyKey());
+                        try (var row = existing.executeQuery()) {
+                            if (row.next()
+                                && row.getObject("challenge_id", java.util.UUID.class)
+                                    .equals(java.util.UUID.fromString(command.challengeId()))
+                                && row.getString("request_fingerprint").equals(command.requestFingerprint())) {
+                                return ConsumptionResult.IDEMPOTENT_REPLAY;
+                            }
+                            return ConsumptionResult.IDEMPOTENCY_CONFLICT;
+                        }
+                    }
+                }
+            }
+
             try (var assertion = connection.prepareStatement("""
                 INSERT INTO access_control_verification_assertion
                     (tenant_id, assertion_id, challenge_id, attempt_id, consumed_at)
@@ -96,7 +128,17 @@ public final class JdbcVerificationChallengeConsumption implements VerificationC
                 assertion.setObject(3, java.util.UUID.fromString(command.challengeId()));
                 assertion.setObject(4, java.util.UUID.fromString(command.attemptId()));
                 assertion.setTimestamp(5, Timestamp.from(command.completedAt()));
-                if (assertion.executeUpdate() != 1) return ConsumptionResult.ASSERTION_REPLAY;
+                if (assertion.executeUpdate() != 1) {
+                    try (var release = connection.prepareStatement("""
+                        DELETE FROM access_control_verification_consumption_idempotency
+                         WHERE tenant_id = ? AND idempotency_key = ?
+                        """)) {
+                        release.setObject(1, command.tenantId().value());
+                        release.setString(2, command.idempotencyKey());
+                        release.executeUpdate();
+                    }
+                    return ConsumptionResult.ASSERTION_REPLAY;
+                }
             }
 
             try (var update = connection.prepareStatement("""
