@@ -179,6 +179,34 @@ class JdbcAccessDeviceRepositoryPostgresTest {
         });
     }
 
+
+    @Test
+    void auditAppendFailureRollsBackTheTrustTransition() {
+        AccessDevice device = activeDevice();
+        UUID auditId = UUID.randomUUID();
+        JdbcDeviceTrustLifecycleRepository lifecycle = new JdbcDeviceTrustLifecycleRepository(unitOfWork);
+        DeviceTrustLifecycleAudit audit = new DeviceTrustLifecycleAudit(auditId, TENANT, device.id(),
+                "operator:9", DeviceTrustLifecycleAction.SUSPENDED, 1L, DeviceTrustStatus.TRUSTED,
+                1, DeviceTrustStatus.SUSPENDED, NOW, "security review");
+        unitOfWork.execute(TENANT, () -> {
+            devices.save(TENANT, device);
+            bindings.insert(TENANT, trustedBinding(device.id(), 1));
+            lifecycle.append(audit);
+            return null;
+        });
+
+        assertThrows(IllegalStateException.class, () -> unitOfWork.execute(TENANT, () -> {
+            assertTrue(lifecycle.transition(TENANT, device.id(), 1,
+                    DeviceTrustStatus.TRUSTED, DeviceTrustStatus.REVOKED, NOW));
+            lifecycle.append(audit); // duplicate audit ID forces the transaction to fail
+            return null;
+        }));
+
+        var afterRollback = unitOfWork.execute(TENANT,
+                () -> lifecycle.find(TENANT, device.id(), 1).orElseThrow());
+        assertEquals(DeviceTrustStatus.TRUSTED, afterRollback.status());
+    }
+
     private AccessDevice activeDevice() {
         return AccessDevice.draft(AccessDeviceId.generate(), FacilityId.generate(), "North lobby controller",
                 Set.of(DeviceCapability.CONTROLLER, DeviceCapability.DOOR_SENSOR), Set.of()).activate();
