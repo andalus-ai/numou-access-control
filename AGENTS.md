@@ -213,3 +213,19 @@ A non-trivial PR must state the problem and evidence; owning capability and boun
 - Do not persist private keys, symmetric secrets, certificate blobs, raw nonce material, biometric templates or bearer session tokens. Keep key custody in host KMS/HSM/certificate systems.
 - Saving a device registration is not operator authorization. Enforce operator/service permissions through Numou Security at the application command boundary.
 - Keep JDBC work on worker threads, never reactive event loops. Add PostgreSQL tests for tenant RLS, exact key generation, missing registration, lifecycle states and FK enforcement.
+
+
+## Atomic device key lifecycle (M1.26)
+
+- Keep `DeviceTrustBinding` as the single source of truth for a device key generation. Do not add a second key registry or session store.
+- Rotation must use the existing enrollment challenge, operator authorization and proof-of-possession verifier. Never trust a fingerprint or operator command as proof of key possession.
+- Verify proof outside the write transaction, then re-check challenge expiry and consume it conditionally inside the transaction.
+- In one `JdbcAccessControlUnitOfWork` transaction, consume the challenge, compare-and-set the old TRUSTED generation to REVOKED, insert the next TRUSTED generation and append immutable lifecycle audit. Any failure must roll back every step.
+- Require the next generation to be exactly current generation + 1. Keep the partial unique index allowing at most one TRUSTED generation per tenant/device. Do not add overlapping trusted keys without an approved overlap policy and changed uniqueness invariant.
+- Use `SELECT ... FOR UPDATE` and conditional expected-status updates; concurrent rotations must have one winner. Do not implement read-then-write transitions without compare-and-set.
+- Suspension, resumption and revocation must be explicit legal domain transitions, authorized by Numou Security, and recorded with actor, reason, previous/resulting generation and status, tenant and event time.
+- Lifecycle audit is append-only, tenant-RLS protected and written in the same transaction as its state change. Corrections are new facts.
+- Resume must not bypass the one-TRUSTED-generation invariant. If another generation is trusted, fail and require a deliberate rotation/reconciliation path.
+- Re-read authoritative device/key state for every authenticated inbound event. Do not add a cache until invalidation and a bounded revocation SLA are implemented and tested.
+- Keep KMS/HSM key custody, certificate validation/revocation, nonce custody and controller transport outside domain persistence. Never store private keys, raw nonces, signatures, certificate blobs, biometric templates or bearer sessions.
+- Apply V5 after V4. Runtime database credentials must be non-superuser and must not have BYPASSRLS. Run JDBC on worker threads, never reactive event loops.
