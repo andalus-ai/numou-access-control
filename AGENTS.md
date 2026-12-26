@@ -229,3 +229,16 @@ A non-trivial PR must state the problem and evidence; owning capability and boun
 - Re-read authoritative device/key state for every authenticated inbound event. Do not add a cache until invalidation and a bounded revocation SLA are implemented and tested.
 - Keep KMS/HSM key custody, certificate validation/revocation, nonce custody and controller transport outside domain persistence. Never store private keys, raw nonces, signatures, certificate blobs, biometric templates or bearer sessions.
 - Apply V5 after V4. Runtime database credentials must be non-superuser and must not have BYPASSRLS. Run JDBC on worker threads, never reactive event loops.
+
+
+## Per-event authenticated device session enforcement (M1.27)
+
+- A successful transport handshake is not a durable authorization grant. Every controller acknowledgement and sensor event must revalidate the exact tenant/device/key-generation state.
+- Use `ExecuteAuthenticatedDeviceEvent` around the complete inbound domain effect. Do not call it as a preflight check and then execute the effect after its transaction returns.
+- The callback must use the caller-owned `JdbcAccessControlUnitOfWork` connection; it must not acquire another connection, commit or roll back.
+- The PostgreSQL `DeviceSessionTrustStateRepository.findForEvent` implementation locks both the canonical device row and exact trust-binding row with `FOR SHARE` until the event transaction commits. A concurrent device/key suspension or revocation must wait; events serialized after the lifecycle commit must fail closed.
+- Verify the session expiry and live TLS channel-binding reference on every event. Re-check device ACTIVE status, exact generation, fingerprint and TRUSTED-at-current-time state inside the transaction.
+- Do not cache positive trust decisions or rely on asynchronous invalidation for correctness. Any future distributed cache is only an acceleration layer and requires a documented revocation SLA, invalidation/reconciliation path and fail-closed behavior when freshness cannot be established.
+- Event receipt/inbox completion, domain mutation and session trust check must remain in the same transaction where the shared reliability integration supports it. Preserve at-least-once delivery and tenant-qualified event receipts.
+- A denied stale session must not mutate domain state, mark the event handled or acknowledge successful processing. Release/retry the inbox claim according to the shared Core lease contract.
+- This gate does not solve offline-controller policy; offline authorization requires bounded credential/session validity and a site-specific fail-safe policy.

@@ -6,8 +6,8 @@ It is designed for standalone deployments, modular monoliths and distributed app
 
 ## Status
 
-**Milestone:** M1.26 — Atomic device key lifecycle (built on M1.20–M1.25).  
-**Implementation status:** Device enrollment contracts, tenant-scoped PostgreSQL challenge/trust persistence, crypto adapter contracts and authenticated transport-session binding are implemented in the preceding milestones. M1.24 adds a mandatory application gate that binds each controller/sensor event source to the live authenticated peer before inbox access. M1.25 adds tenant-scoped PostgreSQL persistence for canonical device registrations and resolves each session against the exact stored key generation. M1.26 adds proof-verified atomic key rotation, compare-and-set suspension/resumption/revocation and append-only lifecycle audit. Host TLS/mTLS, KMS/nonce custody, controller protocol adapters, downstream domain handlers and end-to-end production verification remain deployment responsibilities.
+**Milestone:** M1.27 — Per-event device session revocation enforcement (built on M1.20–M1.26).  
+**Implementation status:** Device enrollment contracts, tenant-scoped PostgreSQL challenge/trust persistence, crypto adapter contracts and authenticated transport-session binding are implemented in the preceding milestones. M1.24 adds a mandatory application gate that binds each controller/sensor event source to the live authenticated peer before inbox access. M1.25 adds tenant-scoped PostgreSQL persistence for canonical device registrations and resolves each session against the exact stored key generation. M1.26 adds proof-verified atomic key rotation, compare-and-set suspension/resumption/revocation and append-only lifecycle audit. M1.27 adds transaction-bound per-event revalidation against the current device and exact key generation, with PostgreSQL row locks to serialize event effects against suspension/revocation. Host TLS/mTLS, KMS/nonce custody, controller protocol adapters, wiring of every concrete inbound handler and end-to-end production verification remain deployment responsibilities.
 
 ## Ownership
 
@@ -48,6 +48,7 @@ This repository owns physical access decisions. It must not create a second pers
 - [M1.24 — Authenticated inbound event gate](docs/roadmap/M1.24-AUTHENTICATED-INBOUND-DEVICE-EVENT-GATE.md)
 - [M1.25 — Persistent device registry and trust-state resolution](docs/roadmap/M1.25-PERSISTENT-DEVICE-REGISTRY-AND-TRUST-STATE.md)
 - [M1.26 — Atomic device key lifecycle](docs/roadmap/M1.26-ATOMIC-DEVICE-KEY-LIFECYCLE.md)
+- [M1.27 — Device session revocation enforcement](docs/roadmap/M1.27-DEVICE-SESSION-REVOCATION-ENFORCEMENT.md)
 - [ADR-0001: Physical access control ownership](docs/decisions/ADR-0001-physical-access-control-ownership.md)
 
 ## Core principles
