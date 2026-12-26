@@ -3,6 +3,7 @@ package tech.kayys.numou.accesscontrol.application.usecase;
 import io.smallrye.mutiny.Uni;
 import io.smallrye.mutiny.infrastructure.Infrastructure;
 import tech.kayys.numou.accesscontrol.application.port.AccessInboundEventTransaction;
+import tech.kayys.numou.accesscontrol.application.port.VerifiedDeviceSession;
 import tech.kayys.numou.accesscontrol.domain.event.AccessEventInboxKey;
 import tech.kayys.numou.accesscontrol.domain.event.AccessPointStateObserved;
 import tech.kayys.numou.accesscontrol.domain.event.ControllerAccessAcknowledged;
@@ -17,9 +18,9 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Production-oriented JDBC inbound path. Arrival and lease acquisition use
- * Core's shared reactive inbox; the domain effect and inbox completion are
- * committed together by AccessInboundEventTransaction on a worker thread.
+ * Authenticated JDBC inbound path. The verified live session is passed through
+ * to the transaction adapter, which must revalidate exact device/key trust and
+ * hold the trust-row locks until both domain effects and inbox completion commit.
  */
 public final class ProcessAccessInboundEventTransactionally {
     private final InboxStorePort inbox;
@@ -38,13 +39,21 @@ public final class ProcessAccessInboundEventTransactionally {
     }
 
     public Uni<InboundEventProcessingResult> process(TenantId tenantId,
-            EventEnvelope<? extends BusinessEvent> envelope) {
+            EventEnvelope<? extends BusinessEvent> envelope,
+            VerifiedDeviceSession session, String currentChannelBindingReference) {
         Objects.requireNonNull(tenantId);
         Objects.requireNonNull(envelope);
+        Objects.requireNonNull(session);
+        Objects.requireNonNull(currentChannelBindingReference);
+        if (!tenantId.equals(session.tenantId()))
+            throw new SecurityException("Verified device session tenant does not match inbound tenant");
         validateEnvelope(tenantId, envelope);
+        UUID sourceDeviceId = sourceDeviceId(envelope.payload());
+        if (!session.deviceId().value().equals(sourceDeviceId))
+            throw new SecurityException("Inbound event source does not match authenticated device session");
+
         String key = new AccessEventInboxKey(tenantId, envelope.metadata().eventId()).storageKey();
         UUID token = UUID.randomUUID();
-
         return inbox.recordArrival(key, envelope.eventType()).onItem().transformToUni(arrival -> {
             if (arrival.entry().handled())
                 return Uni.createFrom().item(InboundEventProcessingResult.DUPLICATE);
@@ -52,10 +61,9 @@ public final class ProcessAccessInboundEventTransactionally {
             return inbox.claim(key, token, now, now.plus(leaseDuration)).onItem().transformToUni(claimed -> {
                 if (!claimed) return inbox.alreadyHandled(key).onItem().transform(handled ->
                         handled ? InboundEventProcessingResult.DUPLICATE : InboundEventProcessingResult.IN_PROGRESS);
-
-                // JDBC work must never execute on a reactive event-loop thread.
                 return Uni.createFrom().item(() -> {
-                    transaction.applyAndComplete(tenantId, key, token, envelope.payload());
+                    transaction.applyAndComplete(tenantId, key, token, envelope.payload(),
+                            session, currentChannelBindingReference);
                     return InboundEventProcessingResult.PROCESSED;
                 }).runSubscriptionOn(Infrastructure.getDefaultWorkerPool())
                   .onFailure().call(failure -> inbox.releaseClaim(key, token));
@@ -63,11 +71,18 @@ public final class ProcessAccessInboundEventTransactionally {
         });
     }
 
+    private static UUID sourceDeviceId(BusinessEvent event) {
+        if (event instanceof ControllerAccessAcknowledged acknowledgement)
+            return acknowledgement.controllerDeviceId();
+        if (event instanceof AccessPointStateObserved observation)
+            return observation.sourceDeviceId();
+        throw new IllegalArgumentException("Unsupported Access Control inbound event type: " + event.eventType());
+    }
+
     private static void validateEnvelope(TenantId tenantId, EventEnvelope<? extends BusinessEvent> envelope) {
         UUID metadataTenant = envelope.metadata().tenantId();
         if (metadataTenant == null || !tenantId.value().equals(metadataTenant))
             throw new SecurityException("Inbound event metadata tenant does not match trusted tenant context");
-
         UUID payloadTenant;
         UUID payloadEventId;
         if (envelope.payload() instanceof ControllerAccessAcknowledged event) {

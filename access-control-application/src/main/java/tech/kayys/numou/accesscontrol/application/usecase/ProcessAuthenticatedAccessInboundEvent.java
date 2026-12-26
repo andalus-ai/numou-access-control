@@ -14,12 +14,9 @@ import tech.kayys.numou.event.domain.EventEnvelope;
 import tech.kayys.numou.foundation.domain.tenant.TenantId;
 
 /**
- * Authenticates the live device channel and binds each inbound event to the
- * authenticated device before the shared inbox or domain transaction is touched.
- *
- * Authentication is deliberately repeated for every event so device/key
- * suspension and revocation are observed on the next event, subject to the
- * authoritative repository's consistency guarantees.
+ * Authenticates the live device channel, binds the event to that peer, and
+ * passes the verified session to the transactional processor for authoritative
+ * trust revalidation under row locks through the event effect and inbox commit.
  */
 public final class ProcessAuthenticatedAccessInboundEvent {
     private final AuthenticateDeviceSession authenticateSession;
@@ -40,29 +37,26 @@ public final class ProcessAuthenticatedAccessInboundEvent {
         Objects.requireNonNull(liveConnection);
         Objects.requireNonNull(envelope);
 
-        // Do not touch the inbox or invoke a domain handler until transport identity is verified.
         VerifiedDeviceSession session = authenticateSession.authenticate(trustedTenant, liveConnection);
         Instant now = clock.instant();
-        if (!session.isBoundTo(liveConnection.channelBindingReference(), now)) {
+        if (!session.isBoundTo(liveConnection.channelBindingReference(), now))
             throw new SecurityException("Verified device session is expired or bound to another live channel");
-        }
         UUID sourceDeviceId = sourceDeviceId(envelope.payload());
-        if (!session.deviceId().value().equals(sourceDeviceId)) {
+        if (!session.deviceId().value().equals(sourceDeviceId))
             throw new SecurityException("Inbound event source device does not match the authenticated transport peer");
-        }
-        if (!trustedTenant.value().equals(envelope.metadata().tenantId())) {
+        if (!trustedTenant.equals(session.tenantId())
+                || !trustedTenant.value().equals(envelope.metadata().tenantId()))
             throw new SecurityException("Inbound event tenant does not match the authenticated device tenant");
-        }
-        return processor.process(trustedTenant, envelope);
+
+        // The transaction adapter rechecks this session against locked authoritative rows.
+        return processor.process(trustedTenant, envelope, session, liveConnection.channelBindingReference());
     }
 
     private static UUID sourceDeviceId(BusinessEvent event) {
-        if (event instanceof ControllerAccessAcknowledged acknowledgement) {
+        if (event instanceof ControllerAccessAcknowledged acknowledgement)
             return acknowledgement.controllerDeviceId();
-        }
-        if (event instanceof AccessPointStateObserved observation) {
+        if (event instanceof AccessPointStateObserved observation)
             return observation.sourceDeviceId();
-        }
         throw new IllegalArgumentException("Unsupported Access Control inbound event type: " + event.eventType());
     }
 }
