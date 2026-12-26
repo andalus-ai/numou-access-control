@@ -242,3 +242,15 @@ A non-trivial PR must state the problem and evidence; owning capability and boun
 - Event receipt/inbox completion, domain mutation and session trust check must remain in the same transaction where the shared reliability integration supports it. Preserve at-least-once delivery and tenant-qualified event receipts.
 - A denied stale session must not mutate domain state, mark the event handled or acknowledge successful processing. Release/retry the inbox claim according to the shared Core lease contract.
 - This gate does not solve offline-controller policy; offline authorization requires bounded credential/session validity and a site-specific fail-safe policy.
+
+
+## Mandatory inbound session gate integration (M1.28)
+
+- The production ingress chain is `ProcessAuthenticatedAccessInboundEvent` -> `ProcessAccessInboundEventTransactionally` -> `AccessInboundEventTransaction` -> `JdbcAccessInboundEventTransaction`.
+- Never route production controller/sensor events through the deprecated reactive `ProcessAccessInboundEvent` path. It does not provide the transaction-bound session trust gate.
+- The authenticated ingress must pass the server-created `VerifiedDeviceSession` and the current live connection's channel-binding reference all the way to the transaction adapter. Never accept either value from an event payload or remote request.
+- `JdbcAccessInboundEventTransaction` must invoke `ExecuteAuthenticatedDeviceEvent` around the complete handler effect and `JdbcInboxCompletionPort.markHandled`. The gate owns the tenant JDBC transaction; do not open a nested transaction.
+- The gate's `findForEvent` must lock the canonical device and exact trust-generation rows until the transaction commits. The event handler must use the same active connection and must not commit, roll back, or open a second connection.
+- If trust validation, handler execution or inbox completion fails, the entire JDBC transaction rolls back and the reactive coordinator releases the inbox lease. A failed or stale session must never mark the event handled.
+- Every event type added to the authenticated transport must expose an authenticated source-device identity and be checked against the verified session before inbox arrival.
+- Keep the compatibility reactive handler deprecated and unavailable to production transport wiring.
