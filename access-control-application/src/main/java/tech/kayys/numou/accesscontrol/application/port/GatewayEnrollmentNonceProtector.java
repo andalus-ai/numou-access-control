@@ -5,10 +5,10 @@ import tech.kayys.numou.foundation.domain.tenant.TenantId;
 
 /** Host KMS/HSM boundary for authenticated encryption of short-lived gateway enrollment nonces. */
 public interface GatewayEnrollmentNonceProtector {
-    /** Must use tenantId and nonceReference as authenticated associated data. */
+    /** Must use authenticated encryption, bind tenantId and nonceReference as associated data, and not retain plaintext. */
     EncryptedNonce encrypt(TenantId tenantId, String nonceReference, byte[] plaintextNonce);
 
-    /** Must authenticate associated data and reject ciphertext/key substitution. */
+    /** Must authenticate associated data and reject ciphertext/key substitution; returns a caller-owned plaintext copy. */
     byte[] decrypt(TenantId tenantId, String nonceReference, String keyReference, byte[] ciphertext);
 
     final class EncryptedNonce {
