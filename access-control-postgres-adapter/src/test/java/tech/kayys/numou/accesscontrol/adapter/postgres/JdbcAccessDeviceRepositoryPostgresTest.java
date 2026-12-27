@@ -321,6 +321,58 @@ class JdbcAccessDeviceRepositoryPostgresTest {
         }));
     }
 
+
+    @Test
+    void gatewayKeyRevocationSerializesAgainstInboundEventEffect() throws Exception {
+        AccessDevice device = activeDevice();
+        var pair = java.security.KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        byte[] spki = pair.getPublic().getEncoded();
+        String fingerprint = "sha256:" + java.util.HexFormat.of().formatHex(
+                java.security.MessageDigest.getInstance("SHA-256").digest(spki));
+        var gateways = new JdbcGatewayKeyRegistry(unitOfWork);
+        unitOfWork.execute(TENANT, () -> {
+            devices.save(TENANT, device);
+            bindings.insert(TENANT, trustedBinding(device.id(), 1));
+            gateways.register(TENANT, "gateway-lock", "key-1", 1, fingerprint, "Ed25519",
+                    spki, NOW.minusSeconds(10), null, "operator:1", "integration setup");
+            return null;
+        });
+        var session = new VerifiedDeviceSession(TENANT, device.id(), 1,
+                new DeviceKeyFingerprint("sha256:" + String.format("%064x", 1)),
+                "gateway-session:lock", "tls-exporter:gateway-lock", NOW.minusSeconds(5),
+                NOW.plusSeconds(300), new tech.kayys.numou.accesscontrol.application.port.GatewayKeySessionIdentity(
+                        "gateway-lock", "key-1", 1));
+        var gate = new ExecuteAuthenticatedDeviceEvent(devices, gateways, unitOfWork,
+                java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC));
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            var event = executor.submit(() -> gate.execute(session, "tls-exporter:gateway-lock", () -> {
+                entered.countDown();
+                try {
+                    if (!release.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("Timed out");
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt(); throw new IllegalStateException(e);
+                }
+                return "committed";
+            }));
+            assertTrue(entered.await(5, TimeUnit.SECONDS));
+            var revoke = executor.submit(() -> unitOfWork.execute(TENANT, () ->
+                    gateways.transition(TENANT, "gateway-lock", "key-1", 1,
+                            "TRUSTED", "REVOKED", NOW, "operator:2", "gateway compromised")));
+            Thread.sleep(200);
+            assertFalse(revoke.isDone(), "Gateway revocation must wait for the in-flight event trust lock");
+            release.countDown();
+            assertEquals("committed", event.get(5, TimeUnit.SECONDS));
+            assertTrue(revoke.get(5, TimeUnit.SECONDS));
+            assertThrows(SecurityException.class,
+                    () -> gate.execute(session, "tls-exporter:gateway-lock", () -> "must not run"));
+        } finally {
+            release.countDown(); executor.shutdownNow();
+        }
+    }
+
     private AccessDevice activeDevice() {
         return AccessDevice.draft(AccessDeviceId.generate(), FacilityId.generate(), "North lobby controller",
                 Set.of(DeviceCapability.CONTROLLER, DeviceCapability.DOOR_SENSOR), Set.of()).activate();
