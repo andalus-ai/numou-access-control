@@ -16,12 +16,14 @@ public final class IssueGatewayEnrollmentChallenge {
   if(!fingerprint.equals(c.fingerprint()))throw new IllegalArgumentException("Fingerprint does not match exact SPKI bytes");
   Instant issued=clock.instant(),expires=issued.plus(lifetime);var material=materials.issue(c.tenantId(),expires);
   var challenge=GatewayEnrollmentChallenge.issue(c.tenantId(),UUID.randomUUID(),c.gatewayId(),c.keyId(),c.generation(),fingerprint,c.keyAlgorithm(),c.subjectPublicKeyInfo(),c.operatorReference(),material.nonceReference(),material.nonceDigest(),issued,expires);
-  transaction.execute(c.tenantId(),()->{challenges.insert(challenge);return null;});return new Issued(challenge.id(),material.nonce(),expires);
+  byte[] responseNonce=material.nonce();
+  try { transaction.execute(c.tenantId(),()->{challenges.insert(challenge);return null;});return new Issued(challenge.id(),responseNonce,expires); }
+  finally { java.util.Arrays.fill(responseNonce,(byte)0); material.destroy(); }
  }
  public record Command(TenantId tenantId,String operatorReference,String gatewayId,String keyId,long generation,String fingerprint,String keyAlgorithm,byte[] subjectPublicKeyInfo){
   public Command{Objects.requireNonNull(tenantId);operatorReference=text(operatorReference);gatewayId=text(gatewayId);keyId=text(keyId);fingerprint=text(fingerprint);keyAlgorithm=text(keyAlgorithm);Objects.requireNonNull(subjectPublicKeyInfo);subjectPublicKeyInfo=subjectPublicKeyInfo.clone();if(generation!=1)throw new IllegalArgumentException("Initial gateway enrollment must start at generation 1");}
   @Override public byte[] subjectPublicKeyInfo(){return subjectPublicKeyInfo.clone();}
   private static String text(String s){Objects.requireNonNull(s);if(s.isBlank())throw new IllegalArgumentException("Required value is blank");return s.trim();}
  }
- public record Issued(UUID challengeId,byte[] nonce,Instant expiresAt){public Issued{nonce=nonce.clone();}@Override public byte[] nonce(){return nonce.clone();}}
+ public record Issued(UUID challengeId,byte[] nonce,Instant expiresAt){public Issued{nonce=nonce.clone();}@Override public byte[] nonce(){return nonce.clone();}public void destroy(){java.util.Arrays.fill(nonce,(byte)0);}}
 }
