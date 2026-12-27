@@ -22,6 +22,7 @@ CREATE TABLE access_control_gateway_signing_key (
     expires_at timestamptz,
     created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
     PRIMARY KEY (tenant_id, gateway_id, key_id, generation),
+    UNIQUE (tenant_id, gateway_id, key_id),
     UNIQUE (tenant_id, fingerprint),
     FOREIGN KEY (tenant_id, gateway_id)
       REFERENCES access_control_gateway (tenant_id, gateway_id),
@@ -38,12 +39,12 @@ CREATE TABLE access_control_gateway_trust_audit (
     gateway_id varchar(512) NOT NULL,
     key_id varchar(512) NOT NULL,
     generation bigint NOT NULL,
-    actor_reference varchar(512) NOT NULL,
+    actor_reference varchar(512) NOT NULL CHECK (length(btrim(actor_reference)) > 0),
     action varchar(24) NOT NULL CHECK (action IN ('REGISTERED','SUSPENDED','RESUMED','REVOKED','ROTATED')),
     previous_status varchar(24),
     resulting_status varchar(24) NOT NULL CHECK (resulting_status IN ('TRUSTED','SUSPENDED','REVOKED')),
     occurred_at timestamptz NOT NULL,
-    reason varchar(512) NOT NULL,
+    reason varchar(512) NOT NULL CHECK (length(btrim(reason)) > 0),
     FOREIGN KEY (tenant_id, gateway_id) REFERENCES access_control_gateway (tenant_id, gateway_id)
 );
 CREATE INDEX access_control_gateway_trust_audit_timeline
