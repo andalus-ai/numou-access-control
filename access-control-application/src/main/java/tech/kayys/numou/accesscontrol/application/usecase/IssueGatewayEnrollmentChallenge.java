@@ -14,10 +14,15 @@ public final class IssueGatewayEnrollmentChallenge {
  public Issued issue(Command c){Objects.requireNonNull(c);authorization.authorize(c.tenantId(),c.operatorReference(),c.gatewayId());
   String fingerprint;try{fingerprint="sha256:"+HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(c.subjectPublicKeyInfo()));}catch(Exception e){throw new IllegalStateException(e);}
   if(!fingerprint.equals(c.fingerprint()))throw new IllegalArgumentException("Fingerprint does not match exact SPKI bytes");
-  Instant issued=clock.instant(),expires=issued.plus(lifetime);var material=materials.issue(c.tenantId(),expires);
-  var challenge=GatewayEnrollmentChallenge.issue(c.tenantId(),UUID.randomUUID(),c.gatewayId(),c.keyId(),c.generation(),fingerprint,c.keyAlgorithm(),c.subjectPublicKeyInfo(),c.operatorReference(),material.nonceReference(),material.nonceDigest(),issued,expires);
-  byte[] responseNonce=material.nonce();
-  try { transaction.execute(c.tenantId(),()->{challenges.insert(challenge);return null;});return new Issued(challenge.id(),responseNonce,expires); }
+  Instant issued=clock.instant(),expires=issued.plus(lifetime);var material=materials.issue(c.tenantId(),expires);byte[] responseNonce=material.nonce();
+  try {
+   byte[] actual=MessageDigest.getInstance("SHA-256").digest(responseNonce);
+   byte[] expected=HexFormat.of().parseHex(material.nonceDigest().substring(7));
+   if(!MessageDigest.isEqual(actual,expected))throw new IllegalArgumentException("Nonce vault material digest does not match the returned nonce");
+   var challenge=GatewayEnrollmentChallenge.issue(c.tenantId(),UUID.randomUUID(),c.gatewayId(),c.keyId(),c.generation(),fingerprint,c.keyAlgorithm(),c.subjectPublicKeyInfo(),c.operatorReference(),material.nonceReference(),material.nonceDigest(),issued,expires);
+   transaction.execute(c.tenantId(),()->{challenges.insert(challenge);return null;});
+   return new Issued(challenge.id(),responseNonce,expires);
+  } catch(java.security.NoSuchAlgorithmException impossible){throw new IllegalStateException("SHA-256 is required",impossible);}
   finally { java.util.Arrays.fill(responseNonce,(byte)0); material.destroy(); }
  }
  public record Command(TenantId tenantId,String operatorReference,String gatewayId,String keyId,long generation,String fingerprint,String keyAlgorithm,byte[] subjectPublicKeyInfo){
