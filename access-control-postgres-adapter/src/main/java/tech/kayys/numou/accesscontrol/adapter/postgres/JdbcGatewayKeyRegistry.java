@@ -54,7 +54,7 @@ public final class JdbcGatewayKeyRegistry implements GatewayKeyRegistry {
     }
     @Override public void register(TenantId tenantId,String gatewayId,String keyId,long generation,
             String fingerprint,String keyAlgorithm,byte[] spki,Instant validFrom,Instant expiresAt, String actorReference, String reason) {
-        require(gatewayId); require(keyId); require(actorReference); require(reason);
+        gatewayId=require(gatewayId); keyId=require(keyId); actorReference=require(actorReference); reason=require(reason);
         if(generation<1||spki==null||spki.length<32||spki.length>8192)throw new IllegalArgumentException("Invalid gateway key material");
         try {
             String actual="sha256:"+HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(spki));
@@ -92,7 +92,7 @@ public final class JdbcGatewayKeyRegistry implements GatewayKeyRegistry {
     }
     @Override public boolean transition(TenantId tenantId,String gatewayId,String keyId,long generation,
             String expectedStatus,String nextStatus,Instant changedAt,String actorReference,String reason) {
-        require(gatewayId); require(keyId); require(actorReference); require(reason);\n        if(!java.util.Set.of("TRUSTED","SUSPENDED","REVOKED").contains(expectedStatus)
+        gatewayId=require(gatewayId); keyId=require(keyId); actorReference=require(actorReference); reason=require(reason);\n        if(!java.util.Set.of("TRUSTED","SUSPENDED","REVOKED").contains(expectedStatus)
                 ||!java.util.Set.of("TRUSTED","SUSPENDED","REVOKED").contains(nextStatus)
                 ||expectedStatus.equals(nextStatus)
                 ||!(expectedStatus.equals("TRUSTED")&&(nextStatus.equals("SUSPENDED")||nextStatus.equals("REVOKED"))
