@@ -92,7 +92,8 @@ public final class JdbcGatewayKeyRegistry implements GatewayKeyRegistry {
     }
     @Override public boolean transition(TenantId tenantId,String gatewayId,String keyId,long generation,
             String expectedStatus,String nextStatus,Instant changedAt,String actorReference,String reason) {
-        gatewayId=require(gatewayId); keyId=require(keyId); actorReference=require(actorReference); reason=require(reason);\n        if(!java.util.Set.of("TRUSTED","SUSPENDED","REVOKED").contains(expectedStatus)
+        gatewayId=require(gatewayId); keyId=require(keyId); actorReference=require(actorReference); reason=require(reason);
+        if(!java.util.Set.of("TRUSTED","SUSPENDED","REVOKED").contains(expectedStatus)
                 ||!java.util.Set.of("TRUSTED","SUSPENDED","REVOKED").contains(nextStatus)
                 ||expectedStatus.equals(nextStatus)
                 ||!(expectedStatus.equals("TRUSTED")&&(nextStatus.equals("SUSPENDED")||nextStatus.equals("REVOKED"))
