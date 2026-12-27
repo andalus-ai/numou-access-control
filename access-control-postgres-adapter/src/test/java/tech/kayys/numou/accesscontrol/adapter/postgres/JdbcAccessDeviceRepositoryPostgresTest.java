@@ -522,6 +522,34 @@ class JdbcAccessDeviceRepositoryPostgresTest {
         } finally { executor.shutdownNow(); }
     }
 
+
+    @Test
+    void gatewayEnrollmentNonceVaultPersistsOnlyTenantBoundCiphertext() throws Exception {
+        var vault = new JdbcGatewayEnrollmentNonceVault(unitOfWork, unitOfWork,
+                new TestGatewayEnrollmentNonceProtector());
+        byte[] nonce = new byte[32];
+        new java.security.SecureRandom().nextBytes(nonce);
+        String reference = vault.store(TENANT, nonce, NOW.plusSeconds(90));
+        var resolved = vault.resolve(TENANT, reference, NOW).orElseThrow();
+        assertArrayEquals(nonce, resolved);
+        assertTrue(vault.resolve(OTHER, reference, NOW).isEmpty());
+        assertTrue(vault.resolve(TENANT, reference, NOW.plusSeconds(91)).isEmpty());
+        unitOfWork.execute(TENANT, () -> {
+            try (var statement = unitOfWork.currentConnection(TENANT).prepareStatement(
+                    "SELECT ciphertext FROM access_control_gateway_enrollment_nonce_vault WHERE tenant_id=? AND nonce_reference=?")) {
+                statement.setObject(1, TENANT.value());
+                statement.setString(2, reference);
+                try (var rows = statement.executeQuery()) {
+                    assertTrue(rows.next());
+                    assertFalse(java.util.Arrays.equals(nonce, rows.getBytes(1)));
+                }
+            } catch (Exception e) { throw new IllegalStateException(e); }
+            return null;
+        });
+        java.util.Arrays.fill(nonce, (byte) 0);
+        java.util.Arrays.fill(resolved, (byte) 0);
+    }
+
     private AccessDevice activeDevice() {
         return AccessDevice.draft(AccessDeviceId.generate(), FacilityId.generate(), "North lobby controller",
                 Set.of(DeviceCapability.CONTROLLER, DeviceCapability.DOOR_SENSOR), Set.of()).activate();
@@ -549,6 +577,42 @@ class JdbcAccessDeviceRepositoryPostgresTest {
         try (InputStream input = JdbcAccessDeviceRepositoryPostgresTest.class.getResourceAsStream(resource)) {
             assertNotNull(input, "Missing migration " + resource);
             statement.execute(new String(input.readAllBytes(), StandardCharsets.UTF_8));
+        }
+    }
+
+
+    private static final class TestGatewayEnrollmentNonceProtector
+            implements tech.kayys.numou.accesscontrol.application.port.GatewayEnrollmentNonceProtector {
+        private final byte[] key = new byte[32];
+        private final java.security.SecureRandom random = new java.security.SecureRandom();
+        private TestGatewayEnrollmentNonceProtector() { random.nextBytes(key); }
+        @Override public EncryptedNonce encrypt(TenantId tenant, String reference, byte[] plaintext) {
+            try {
+                byte[] iv = new byte[12]; random.nextBytes(iv);
+                var cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+                cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(key, "AES"),
+                        new javax.crypto.spec.GCMParameterSpec(128, iv));
+                cipher.updateAAD((tenant.value() + ":" + reference).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                byte[] encrypted = cipher.doFinal(plaintext);
+                byte[] combined = new byte[iv.length + encrypted.length];
+                System.arraycopy(iv, 0, combined, 0, iv.length);
+                System.arraycopy(encrypted, 0, combined, iv.length, encrypted.length);
+                java.util.Arrays.fill(encrypted, (byte) 0);
+                return new EncryptedNonce("test-kms-key:v1", combined);
+            } catch (Exception e) { throw new IllegalStateException(e); }
+        }
+        @Override public byte[] decrypt(TenantId tenant, String reference, String keyReference, byte[] ciphertext) {
+            try {
+                if (!"test-kms-key:v1".equals(keyReference) || ciphertext.length < 28)
+                    throw new SecurityException("Invalid test envelope");
+                byte[] iv = java.util.Arrays.copyOfRange(ciphertext, 0, 12);
+                byte[] encrypted = java.util.Arrays.copyOfRange(ciphertext, 12, ciphertext.length);
+                var cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+                cipher.init(javax.crypto.Cipher.DECRYPT_MODE, new javax.crypto.spec.SecretKeySpec(key, "AES"),
+                        new javax.crypto.spec.GCMParameterSpec(128, iv));
+                cipher.updateAAD((tenant.value() + ":" + reference).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                return cipher.doFinal(encrypted);
+            } catch (Exception e) { throw new SecurityException("Test nonce envelope authentication failed", e); }
         }
     }
 
