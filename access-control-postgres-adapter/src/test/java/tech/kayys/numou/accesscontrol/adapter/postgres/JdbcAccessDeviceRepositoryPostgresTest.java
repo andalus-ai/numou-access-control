@@ -1,0 +1,305 @@
+package tech.kayys.numou.accesscontrol.adapter.postgres;
+
+import static org.junit.jupiter.api.Assertions.*;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.Statement;
+import java.time.Instant;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import tech.kayys.numou.accesscontrol.application.port.VerifiedDeviceSession;
+import tech.kayys.numou.accesscontrol.application.usecase.ExecuteAuthenticatedDeviceEvent;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.postgresql.ds.PGSimpleDataSource;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import tech.kayys.numou.accesscontrol.application.port.DeviceSessionTrustState;
+import tech.kayys.numou.accesscontrol.domain.*;
+import tech.kayys.numou.foundation.domain.tenant.TenantId;
+
+@Testcontainers(disabledWithoutDocker = true)
+class JdbcAccessDeviceRepositoryPostgresTest {
+    @Container
+    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
+            .withDatabaseName("access_control").withUsername("postgres").withPassword("postgres");
+
+    private static final TenantId TENANT = TenantId.of(UUID.fromString("a8f1c1a2-7d31-4d2c-8c51-8d14e9a81234"));
+    private static final TenantId OTHER = TenantId.of(UUID.fromString("b8f1c1a2-7d31-4d2c-8c51-8d14e9a81234"));
+    private static final Instant NOW = Instant.parse("2026-12-20T10:00:00Z");
+
+    private JdbcAccessControlUnitOfWork unitOfWork;
+    private JdbcAccessDeviceRepository devices;
+    private JdbcDeviceTrustBindingRepository bindings;
+
+    @BeforeEach
+    void prepare() throws Exception {
+        try (Connection admin = adminConnection(); Statement statement = admin.createStatement()) {
+            statement.execute("DROP TABLE IF EXISTS access_control_device_trust_lifecycle_audit CASCADE");
+            statement.execute("DROP TABLE IF EXISTS access_control_device CASCADE");
+            statement.execute("DROP TABLE IF EXISTS access_control_device_enrollment_challenge CASCADE");
+            statement.execute("DROP TABLE IF EXISTS access_control_device_trust_binding CASCADE");
+            statement.execute("DROP ROLE IF EXISTS access_app");
+            applyMigration(statement, "/db/migration/V2__device_enrollment_and_trust_bindings.sql");
+            applyMigration(statement, "/db/migration/V4__access_control_device_registry.sql");
+            applyMigrationAsScript(statement, "/db/migration/V5__device_key_lifecycle_audit.sql");
+            statement.execute("CREATE ROLE access_app LOGIN PASSWORD 'access_app'");
+            statement.execute("GRANT SELECT, INSERT, UPDATE ON access_control_device, access_control_device_trust_binding TO access_app");
+            statement.execute("GRANT SELECT, INSERT, UPDATE ON access_control_device_trust_lifecycle_audit TO access_app");
+        }
+        PGSimpleDataSource dataSource = new PGSimpleDataSource();
+        dataSource.setUrl(POSTGRES.getJdbcUrl());
+        dataSource.setUser("access_app");
+        dataSource.setPassword("access_app");
+        unitOfWork = new JdbcAccessControlUnitOfWork(dataSource);
+        devices = new JdbcAccessDeviceRepository(unitOfWork);
+        bindings = new JdbcDeviceTrustBindingRepository(unitOfWork);
+    }
+
+    @Test
+    void resolvesExactTenantDeviceAndTrustedKeyGeneration() {
+        AccessDevice device = activeDevice();
+        DeviceTrustBinding binding = trustedBinding(device.id(), 1);
+        unitOfWork.execute(TENANT, () -> {
+            devices.save(TENANT, device);
+            bindings.insert(TENANT, binding);
+            return null;
+        });
+
+        DeviceSessionTrustState state = unitOfWork.execute(TENANT,
+                () -> devices.find(TENANT, device.id(), 1).orElseThrow());
+        assertEquals(device.id(), state.device().id());
+        assertEquals(AccessDeviceStatus.ACTIVE, state.device().status());
+        assertEquals(DeviceTrustStatus.TRUSTED, state.binding().status());
+        assertEquals(1, state.binding().generation());
+        assertTrue(state.binding().isTrustedAt(NOW));
+    }
+
+    @Test
+    void doesNotResolveDifferentKeyGenerationOrTenant() {
+        AccessDevice device = activeDevice();
+        unitOfWork.execute(TENANT, () -> {
+            devices.save(TENANT, device);
+            bindings.insert(TENANT, trustedBinding(device.id(), 1));
+            return null;
+        });
+
+        assertTrue(unitOfWork.execute(TENANT, () -> devices.find(TENANT, device.id(), 2).isEmpty()));
+        assertTrue(unitOfWork.execute(OTHER, () -> devices.find(OTHER, device.id(), 1).isEmpty()));
+        assertTrue(unitOfWork.execute(OTHER, () -> devices.find(OTHER, device.id()).isEmpty()));
+    }
+
+    @Test
+    void returnsInactiveDeviceAndSuspendedBindingAsAuthoritativeNegativeState() {
+        AccessDevice device = activeDevice().suspend();
+        unitOfWork.execute(TENANT, () -> {
+            devices.save(TENANT, device);
+            // Insert as TRUSTED, then transition through the tenant-scoped lifecycle update.
+            bindings.insert(TENANT, trustedBinding(device.id(), 1));
+            try (var statement = unitOfWork.currentConnection(TENANT).prepareStatement("""
+                    UPDATE access_control_device_trust_binding
+                    SET status = 'SUSPENDED'
+                    WHERE tenant_id = ? AND device_id = ? AND key_generation = ?
+                    """)) {
+                statement.setObject(1, TENANT.value());
+                statement.setObject(2, device.id().value());
+                statement.setLong(3, 1);
+                statement.executeUpdate();
+            } catch (Exception failure) {
+                throw new IllegalStateException(failure);
+            }
+            return null;
+        });
+
+        var state = unitOfWork.execute(TENANT, () -> devices.find(TENANT, device.id(), 1).orElseThrow());
+        assertEquals(AccessDeviceStatus.SUSPENDED, state.device().status());
+        assertEquals(DeviceTrustStatus.SUSPENDED, state.binding().status());
+        assertFalse(state.binding().isTrustedAt(NOW));
+    }
+
+    @Test
+    void deviceAndTrustBindingMustShareTenantScopedRegistration() {
+        AccessDevice device = activeDevice();
+        assertThrows(IllegalStateException.class, () -> unitOfWork.execute(TENANT, () -> {
+            bindings.insert(TENANT, trustedBinding(device.id(), 1));
+            return null;
+        }));
+    }
+
+    @Test
+    void enrollmentChallengeMustReferenceRegisteredDevice() {
+        var deviceId = AccessDeviceId.generate();
+        var challenge = tech.kayys.numou.accesscontrol.domain.DeviceEnrollmentChallenge.issue(
+                TENANT, tech.kayys.numou.accesscontrol.domain.DeviceEnrollmentChallengeId.generate(),
+                deviceId, new DeviceKeyReference("kms://access/unregistered"),
+                new DeviceKeyFingerprint("sha256:" + "c".repeat(64)), 1,
+                "operator:1", "nonce-ref:" + UUID.randomUUID(), "sha256:" + "d".repeat(64),
+                NOW.minusSeconds(10), NOW.plusSeconds(120));
+        var repository = new JdbcAccessEnrollmentChallengeRepository(unitOfWork);
+        assertThrows(IllegalStateException.class, () -> unitOfWork.execute(TENANT, () -> {
+            repository.insert(challenge);
+            return null;
+        }));
+    }
+
+
+    @Test
+    void trustLifecycleCompareAndSetAndAuditAreTenantScopedAndAppendOnly() throws Exception {
+        AccessDevice device = activeDevice();
+        UUID auditId = UUID.randomUUID();
+        JdbcDeviceTrustLifecycleRepository lifecycle = new JdbcDeviceTrustLifecycleRepository(unitOfWork);
+        unitOfWork.execute(TENANT, () -> {
+            devices.save(TENANT, device);
+            bindings.insert(TENANT, trustedBinding(device.id(), 1));
+            assertTrue(lifecycle.transition(TENANT, device.id(), 1,
+                    DeviceTrustStatus.TRUSTED, DeviceTrustStatus.SUSPENDED, NOW));
+            assertFalse(lifecycle.transition(TENANT, device.id(), 1,
+                    DeviceTrustStatus.TRUSTED, DeviceTrustStatus.REVOKED, NOW));
+            lifecycle.append(new DeviceTrustLifecycleAudit(auditId, TENANT, device.id(), "operator:9",
+                    DeviceTrustLifecycleAction.SUSPENDED, 1L, DeviceTrustStatus.TRUSTED,
+                    1, DeviceTrustStatus.SUSPENDED, NOW, "security review"));
+            return null;
+        });
+        var persisted = unitOfWork.execute(TENANT, () -> lifecycle.find(TENANT, device.id(), 1).orElseThrow());
+        assertEquals(DeviceTrustStatus.SUSPENDED, persisted.status());
+        assertTrue(unitOfWork.execute(TENANT, () -> lifecycle.findCurrentForRotation(TENANT, device.id()).orElseThrow().status() == DeviceTrustStatus.SUSPENDED));
+        assertTrue(unitOfWork.execute(OTHER, () -> lifecycle.find(OTHER, device.id(), 1).isEmpty()));
+
+        assertThrows(java.sql.SQLException.class, () -> {
+            try (Connection admin = adminConnection();
+                 var statement = admin.prepareStatement("""
+                    UPDATE access_control_device_trust_lifecycle_audit
+                       SET reason = 'rewritten'
+                     WHERE audit_id = ?
+                    """)) {
+                statement.setObject(1, auditId);
+                statement.executeUpdate();
+            }
+        });
+    }
+
+
+    @Test
+    void auditAppendFailureRollsBackTheTrustTransition() {
+        AccessDevice device = activeDevice();
+        UUID auditId = UUID.randomUUID();
+        JdbcDeviceTrustLifecycleRepository lifecycle = new JdbcDeviceTrustLifecycleRepository(unitOfWork);
+        DeviceTrustLifecycleAudit audit = new DeviceTrustLifecycleAudit(auditId, TENANT, device.id(),
+                "operator:9", DeviceTrustLifecycleAction.SUSPENDED, 1L, DeviceTrustStatus.TRUSTED,
+                1, DeviceTrustStatus.SUSPENDED, NOW, "security review");
+        unitOfWork.execute(TENANT, () -> {
+            devices.save(TENANT, device);
+            bindings.insert(TENANT, trustedBinding(device.id(), 1));
+            lifecycle.append(audit);
+            return null;
+        });
+
+        assertThrows(IllegalStateException.class, () -> unitOfWork.execute(TENANT, () -> {
+            assertTrue(lifecycle.transition(TENANT, device.id(), 1,
+                    DeviceTrustStatus.TRUSTED, DeviceTrustStatus.REVOKED, NOW));
+            lifecycle.append(audit); // duplicate audit ID forces the transaction to fail
+            return null;
+        }));
+
+        var afterRollback = unitOfWork.execute(TENANT,
+                () -> lifecycle.find(TENANT, device.id(), 1).orElseThrow());
+        assertEquals(DeviceTrustStatus.TRUSTED, afterRollback.status());
+    }
+
+    @Test
+    void eventTrustRowLockSerializesConcurrentKeyRevocation() throws Exception {
+        AccessDevice device = activeDevice();
+        DeviceKeyFingerprint fingerprint = new DeviceKeyFingerprint("sha256:" + String.format("%064x", 1));
+        unitOfWork.execute(TENANT, () -> {
+            devices.save(TENANT, device);
+            bindings.insert(TENANT, trustedBinding(device.id(), 1));
+            return null;
+        });
+
+        var session = new VerifiedDeviceSession(TENANT, device.id(), 1, fingerprint,
+                "session:lock-test", "tls-exporter:lock-test",
+                NOW.minusSeconds(5), NOW.plusSeconds(300));
+        var gate = new ExecuteAuthenticatedDeviceEvent(devices, unitOfWork,
+                java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC));
+        var effectEntered = new CountDownLatch(1);
+        var allowEffectCommit = new CountDownLatch(1);
+        var revocationStarted = new CountDownLatch(1);
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            var eventFuture = executor.submit(() -> gate.execute(session, "tls-exporter:lock-test", () -> {
+                effectEntered.countDown();
+                try {
+                    if (!allowEffectCommit.await(5, TimeUnit.SECONDS))
+                        throw new IllegalStateException("Timed out waiting to release event transaction");
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(interrupted);
+                }
+                return "committed";
+            }));
+            assertTrue(effectEntered.await(5, TimeUnit.SECONDS));
+
+            var lifecycle = new JdbcDeviceTrustLifecycleRepository(unitOfWork);
+            var revokeFuture = executor.submit(() -> {
+                revocationStarted.countDown();
+                return unitOfWork.execute(TENANT, () -> lifecycle.transition(TENANT, device.id(), 1,
+                        DeviceTrustStatus.TRUSTED, DeviceTrustStatus.REVOKED, NOW));
+            });
+            assertTrue(revocationStarted.await(5, TimeUnit.SECONDS));
+            Thread.sleep(200);
+            assertFalse(revokeFuture.isDone(),
+                    "Revocation must wait while the inbound event holds FOR SHARE on the trust row");
+
+            allowEffectCommit.countDown();
+            assertEquals("committed", eventFuture.get(5, TimeUnit.SECONDS));
+            assertTrue(revokeFuture.get(5, TimeUnit.SECONDS));
+
+            assertThrows(SecurityException.class,
+                    () -> gate.execute(session, "tls-exporter:lock-test", () -> "must not run"));
+        } finally {
+            allowEffectCommit.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    private AccessDevice activeDevice() {
+        return AccessDevice.draft(AccessDeviceId.generate(), FacilityId.generate(), "North lobby controller",
+                Set.of(DeviceCapability.CONTROLLER, DeviceCapability.DOOR_SENSOR), Set.of()).activate();
+    }
+
+    private DeviceTrustBinding trustedBinding(AccessDeviceId deviceId, long generation) {
+        return DeviceTrustBinding.pending(deviceId, new DeviceKeyReference("kms://access/device/" + generation),
+                new DeviceKeyFingerprint("sha256:" + String.format("%064x", generation)),
+                generation, NOW.minusSeconds(60), null).trust();
+    }
+
+    private static void applyMigration(Statement statement, String resource) throws Exception {
+        String sql;
+        try (InputStream input = JdbcAccessDeviceRepositoryPostgresTest.class.getResourceAsStream(resource)) {
+            assertNotNull(input, "Missing migration " + resource);
+            sql = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        for (String command : sql.split(";")) {
+            if (!command.isBlank()) statement.execute(command);
+        }
+    }
+
+
+    private static void applyMigrationAsScript(Statement statement, String resource) throws Exception {
+        try (InputStream input = JdbcAccessDeviceRepositoryPostgresTest.class.getResourceAsStream(resource)) {
+            assertNotNull(input, "Missing migration " + resource);
+            statement.execute(new String(input.readAllBytes(), StandardCharsets.UTF_8));
+        }
+    }
+
+    private Connection adminConnection() throws Exception {
+        return DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+    }
+}

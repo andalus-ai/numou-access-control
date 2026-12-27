@@ -11,5 +11,7 @@
     <module>access-control-application</module>
     <module>access-control-postgres-adapter</module>
     <module>access-control-crypto-adapter</module>
+    <module>access-control-transport-tls-adapter</module>
+    <module>access-control-transport-gateway-adapter</module>
   </modules>
 </project>
