@@ -11,4 +11,14 @@ import tech.kayys.numou.foundation.domain.tenant.TenantId;
 @FunctionalInterface
 public interface DeviceSessionTrustStateRepository {
     Optional<DeviceSessionTrustState> find(TenantId tenantId, AccessDeviceId deviceId, long keyGeneration);
+
+    /**
+     * Loads and locks the authoritative device + key rows for the duration of
+     * the caller's transaction. The default is suitable only for non-mutating
+     * test adapters; production JDBC adapters must override with a row lock.
+     */
+    default Optional<DeviceSessionTrustState> findForEvent(
+            TenantId tenantId, AccessDeviceId deviceId, long keyGeneration) {
+        return find(tenantId, deviceId, keyGeneration);
+    }
 }

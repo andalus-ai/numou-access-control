@@ -6,7 +6,9 @@ import org.postgresql.ds.PGSimpleDataSource;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import tech.kayys.numou.accesscontrol.application.port.JdbcAccessInboundEventHandler;
+import tech.kayys.numou.accesscontrol.application.port.*;
+import tech.kayys.numou.accesscontrol.application.usecase.ExecuteAuthenticatedDeviceEvent;
+import tech.kayys.numou.accesscontrol.domain.*;
 import tech.kayys.numou.accesscontrol.domain.event.ControllerAccessAcknowledged;
 import tech.kayys.numou.foundation.domain.tenant.TenantId;
 import tech.kayys.numou.reliability.adapter.postgres.JdbcInboxCompletionAdapter;
@@ -16,13 +18,17 @@ import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** PostgreSQL proof that event effects and shared inbox completion commit or roll back together. */
+/** PostgreSQL proof that device-session validation, event effects and inbox completion share one transaction. */
 @Testcontainers(disabledWithoutDocker = true)
 class JdbcAccessInboundEventTransactionPostgresTest {
     @Container
@@ -32,9 +38,16 @@ class JdbcAccessInboundEventTransactionPostgresTest {
             .withPassword("access_control");
 
     private static final UUID TENANT = UUID.fromString("a8f1c1a2-7d31-4d2c-8c51-8d14e9a81234");
+    private static final UUID DEVICE = UUID.fromString("d8f1c1a2-7d31-4d2c-8c51-8d14e9a81234");
     private static final UUID CLAIM = UUID.fromString("7e0f1d3a-5f8c-4e73-a0e2-3b5c7d9f1a20");
     private static final String EVENT_KEY = TENANT + ":access-control:event-1";
+    private static final Instant NOW = Instant.parse("2026-12-26T00:00:00Z");
+    private static final DeviceKeyFingerprint FINGERPRINT = new DeviceKeyFingerprint("sha256:" + "a".repeat(64));
+    private static final VerifiedDeviceSession SESSION = new VerifiedDeviceSession(
+            TenantId.of(TENANT), AccessDeviceId.of(DEVICE), 7, FINGERPRINT,
+            "session:integration", "tls-exporter:integration", NOW.minusSeconds(10), NOW.plusSeconds(300));
     private JdbcAccessInboundEventTransaction transaction;
+    private DeviceTrustStatus trustStatus = DeviceTrustStatus.TRUSTED;
 
     @BeforeEach
     void prepare() throws Exception {
@@ -65,13 +78,22 @@ class JdbcAccessInboundEventTransactionPostgresTest {
                 insert.executeUpdate();
             }
         };
+        var device = AccessDevice.draft(AccessDeviceId.of(DEVICE), FacilityId.of(UUID.randomUUID()),
+                "Controller", Set.of(DeviceCapability.CONTROLLER), Set.of()).activate();
+        DeviceSessionTrustStateRepository trustStates = (tenantId, deviceId, generation) ->
+                Optional.of(new DeviceSessionTrustState(device, DeviceTrustBinding.restore(
+                        deviceId, new DeviceKeyReference("kms://device/key/7"), FINGERPRINT,
+                        7, trustStatus, NOW.minusSeconds(30), null)));
+        var gate = new ExecuteAuthenticatedDeviceEvent(trustStates, unitOfWork,
+                Clock.fixed(NOW, ZoneOffset.UTC));
         transaction = new JdbcAccessInboundEventTransaction(
-                unitOfWork, handler, new JdbcInboxCompletionAdapter());
+                unitOfWork, handler, new JdbcInboxCompletionAdapter(), gate);
     }
 
     @Test
-    void domainEffectAndInboxCompletionCommitTogether() throws Exception {
-        transaction.applyAndComplete(TenantId.of(TENANT), EVENT_KEY, CLAIM, event());
+    void domainEffectAndInboxCompletionCommitTogetherAfterTrustValidation() throws Exception {
+        transaction.applyAndComplete(TenantId.of(TENANT), EVENT_KEY, CLAIM, event(), SESSION,
+                "tls-exporter:integration");
         assertThat(effectExists()).isTrue();
         assertThat(inboxHandled()).isTrue();
     }
@@ -79,16 +101,27 @@ class JdbcAccessInboundEventTransactionPostgresTest {
     @Test
     void lostClaimRollsBackDomainEffect() throws Exception {
         assertThatThrownBy(() -> transaction.applyAndComplete(
-                TenantId.of(TENANT), EVENT_KEY, UUID.randomUUID(), event()))
+                TenantId.of(TENANT), EVENT_KEY, UUID.randomUUID(), event(), SESSION,
+                "tls-exporter:integration"))
                 .isInstanceOf(JdbcAccessInboundEventTransaction.InboxClaimLostException.class);
         assertThat(effectExists()).isFalse();
         assertThat(inboxHandled()).isFalse();
     }
 
+    @Test
+    void revokedExistingSessionCannotApplyEffectOrCompleteInbox() throws Exception {
+        trustStatus = DeviceTrustStatus.REVOKED;
+        assertThatThrownBy(() -> transaction.applyAndComplete(
+                TenantId.of(TENANT), EVENT_KEY, CLAIM, event(), SESSION, "tls-exporter:integration"))
+                .isInstanceOf(SecurityException.class);
+        assertThat(effectExists()).isFalse();
+        assertThat(inboxHandled()).isFalse();
+    }
+
     private ControllerAccessAcknowledged event() {
-        Instant now = Instant.now();
+        Instant now = NOW;
         return new ControllerAccessAcknowledged(UUID.fromString("b8f1c1a2-7d31-4d2c-8c51-8d14e9a81234"),
-                TENANT, UUID.randomUUID(), UUID.randomUUID(), "controller-event-1", "ACKNOWLEDGED",
+                TENANT, UUID.randomUUID(), DEVICE, "controller-event-1", "ACKNOWLEDGED",
                 "correlation-1", now.minusSeconds(1), now);
     }
 
