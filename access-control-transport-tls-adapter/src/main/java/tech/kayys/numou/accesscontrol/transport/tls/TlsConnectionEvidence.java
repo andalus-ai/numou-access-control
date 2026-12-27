@@ -12,6 +12,7 @@ import java.util.Objects;
  */
 public record TlsConnectionEvidence(
         String connectionReference,
+        String certificateChainReference,
         List<X509Certificate> peerCertificateChain,
         String channelBindingReference,
         String sessionReference,
@@ -19,6 +20,7 @@ public record TlsConnectionEvidence(
         Instant expiresAt) {
     public TlsConnectionEvidence {
         connectionReference = require(connectionReference, "connection reference");
+        certificateChainReference = require(certificateChainReference, "certificate-chain reference");
         channelBindingReference = require(channelBindingReference, "channel binding");
         sessionReference = require(sessionReference, "session reference");
         peerCertificateChain = List.copyOf(Objects.requireNonNull(peerCertificateChain));
