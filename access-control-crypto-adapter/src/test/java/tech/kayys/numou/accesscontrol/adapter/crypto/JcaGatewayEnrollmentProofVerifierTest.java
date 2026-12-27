@@ -26,6 +26,16 @@ class JcaGatewayEnrollmentProofVerifierTest {
   assertFalse(verifier.verify(challenge,new byte[]{1}));
  }
 
+
+ @Test void rejectsRsaEnrollmentKeyBelowMinimumStrength() throws Exception {
+  var now=Instant.parse("2026-12-27T11:00:00Z");var generator=KeyPairGenerator.getInstance("RSA");generator.initialize(1024);var pair=generator.generateKeyPair();byte[] spki=pair.getPublic().getEncoded();byte[] nonce=new byte[32];new java.security.SecureRandom().nextBytes(nonce);
+  String fingerprint="sha256:"+HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(spki));String nonceDigest="sha256:"+HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(nonce));
+  var challenge=GatewayEnrollmentChallenge.issue(TenantId.of(UUID.randomUUID()),UUID.randomUUID(),"gateway-rsa","key-rsa",1,fingerprint,"RSA",spki,"operator:1","vault-ref:rsa",nonceDigest,now.minusSeconds(5),now.plusSeconds(60));
+  GatewayEnrollmentNonceVault vault=new GatewayEnrollmentNonceVault(){public String store(TenantId t,byte[] n,Instant e){throw new UnsupportedOperationException();}public Optional<byte[]> resolve(TenantId t,String ref,Instant at){return Optional.of(nonce.clone());}};
+  var signer=Signature.getInstance("SHA256withRSA");signer.initSign(pair.getPrivate());signer.update(CanonicalGatewayEnrollmentChallenge.encode(challenge,nonce));byte[] proof=signer.sign();
+  assertFalse(new JcaGatewayEnrollmentProofVerifier("SHA256withRSA",vault,Clock.fixed(now,ZoneOffset.UTC)).verify(challenge,proof));
+ }
+
  @Test void rejectsWrongNonceDigestAndExpiredChallenge() throws Exception {
   var now=Instant.parse("2026-12-27T11:00:00Z");var pair=KeyPairGenerator.getInstance("Ed25519").generateKeyPair();byte[] spki=pair.getPublic().getEncoded();byte[] nonce=new byte[32];String fingerprint="sha256:"+HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(spki));
   var challenge=GatewayEnrollmentChallenge.issue(TenantId.of(UUID.randomUUID()),UUID.randomUUID(),"gateway-1","key-1",1,fingerprint,"Ed25519",spki,"operator:1","vault-ref:1","sha256:"+"0".repeat(64),now.minusSeconds(120),now.minusSeconds(60));
