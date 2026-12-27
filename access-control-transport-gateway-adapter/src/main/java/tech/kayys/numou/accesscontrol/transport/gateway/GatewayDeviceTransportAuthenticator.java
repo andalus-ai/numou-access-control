@@ -49,7 +49,7 @@ public final class GatewayDeviceTransportAuthenticator implements EventBoundDevi
         if(peer==null||evidence==null||!peer.channelBindingReference().equals(connection.channelBindingReference())
                 ||!peer.expiresAt().isAfter(now)||peer.authenticatedAt().isAfter(now)) return Optional.empty();
         GatewayDeviceAttestation a=evidence.attestation();
-        if(!peer.gatewayId().equals(a.gatewayId())||!peer.gatewaySessionReference().equals(a.gatewaySessionReference())||!audience.equals(a.audience())
+        if(!peer.tenantId().equals(a.tenantId())||!peer.gatewayId().equals(a.gatewayId())||!peer.gatewaySessionReference().equals(a.gatewaySessionReference())||!audience.equals(a.audience())
                 ||!connection.eventId().equals(a.eventId())||!connection.eventType().equals(a.eventType())
                 ||!connection.payloadDigest().equals(a.payloadDigest())||a.issuedAt().isAfter(now.plus(allowedClockSkew))
                 ||!a.expiresAt().isAfter(now)||a.expiresAt().isAfter(a.issuedAt().plus(maximumAssertionLifetime))
