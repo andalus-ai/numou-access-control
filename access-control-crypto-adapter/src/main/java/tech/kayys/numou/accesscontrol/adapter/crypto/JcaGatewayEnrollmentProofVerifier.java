@@ -6,7 +6,7 @@ import tech.kayys.numou.accesscontrol.application.port.*;import tech.kayys.numou
 public final class JcaGatewayEnrollmentProofVerifier implements GatewayEnrollmentProofVerifier {
  private final String signatureAlgorithm;private final GatewayEnrollmentNonceVault nonces;private final Clock clock;
  public JcaGatewayEnrollmentProofVerifier(String signatureAlgorithm,GatewayEnrollmentNonceVault nonces,Clock clock){this.signatureAlgorithm=allow(signatureAlgorithm);this.nonces=Objects.requireNonNull(nonces);this.clock=Objects.requireNonNull(clock);}
- @Override public boolean verify(GatewayEnrollmentChallenge challenge,byte[] signatureBytes){Objects.requireNonNull(challenge);Objects.requireNonNull(signatureBytes);if(signatureBytes.length==0||!challenge.pendingAt(clock.instant()))return false;
+ @Override public boolean verify(GatewayEnrollmentChallenge challenge,byte[] signatureBytes){Objects.requireNonNull(challenge);Objects.requireNonNull(signatureBytes);if(signatureBytes.length==0||signatureBytes.length>8192||!challenge.pendingAt(clock.instant()))return false;
   var value=nonces.resolve(challenge.tenantId(),challenge.nonceReference(),clock.instant());if(value.isEmpty())return false;byte[] nonce=value.get();
   try{byte[] expected=HexFormat.of().parseHex(challenge.nonceDigest().substring(7));byte[] actual=MessageDigest.getInstance("SHA-256").digest(nonce);if(!MessageDigest.isEqual(expected,actual))return false;
    var key=KeyFactory.getInstance(challenge.keyAlgorithm()).generatePublic(new X509EncodedKeySpec(challenge.subjectPublicKeyInfo()));
