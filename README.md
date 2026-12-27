@@ -6,7 +6,7 @@ It is designed for standalone deployments, modular monoliths and distributed app
 
 ## Status
 
-**Milestone:** M1.31 — Durable gateway trust registry and signing-key lifecycle.  
+**Milestone:** M1.32 — Gateway enrollment ceremony and durable replay protection.  
 **Implementation status:** M1.28 provides a transaction-bound per-event trust gate. M1.29 adds an optional host-integrated X.509 mutual-TLS adapter: live-connection evidence resolution, PKIX chain validation against deployment trust anchors, client-auth EKU and digital-signature key-usage checks, fail-closed certificate revocation status, certificate public-key fingerprint binding and a mapping SPI to the existing tenant-scoped device/key registry. This is a transport adapter, not a listener, CA, OCSP/CRL client, gateway or controller implementation. Production ingestion remains disabled until those host integrations and automated recovery/concurrency tests are verified.
 
 ## Ownership
@@ -37,7 +37,8 @@ This repository owns physical access decisions. It must not create a second pers
 - [M1.11 — Actuation and physical observation lifecycle](docs/roadmap/M1.11-ACTUATION-AND-PHYSICAL-OBSERVATION-LIFECYCLE.md)
 - [M1.12 — Versioned events and reliability integration](docs/roadmap/M1.12-VERSIONED-EVENTS-AND-RELIABILITY-INTEGRATION.md)
 - [M1.13 — Application decision orchestration](docs/roadmap/M1.13-APPLICATION-DECISION-ORCHESTRATION.md)
-- [M1.14 — PostgreSQL audit persistence and transactional idempotency](docs/roadmap/M1.14-POSTGRES-PERSISTENCE-AND-IDEMPOTENCY.md)\n- [M1.15 — Transactional outbox and event publication](docs/roadmap/M1.15-TRANSACTIONAL-OUTBOX-AND-EVENT-PUBLICATION.md)
+- [M1.14 — PostgreSQL audit persistence and transactional idempotency](docs/roadmap/M1.14-POSTGRES-PERSISTENCE-AND-IDEMPOTENCY.md)
+- [M1.15 — Transactional outbox and event publication](docs/roadmap/M1.15-TRANSACTIONAL-OUTBOX-AND-EVENT-PUBLICATION.md)
 - [M1.16 — Transactional inbound event processing](docs/roadmap/M1.16-TRANSACTIONAL-INBOUND-EVENT-PROCESSING.md)
 - [M1.18 — Transaction-bound inbound processing](docs/roadmap/M1.18-TRANSACTION-BOUND-INBOUND-PROCESSING.md)
 - [M1.19 — Trusted device identity and key lifecycle](docs/roadmap/M1.19-TRUSTED-DEVICE-IDENTITY-AND-KEY-LIFECYCLE.md)
@@ -74,7 +75,11 @@ These are architectural capability areas, not a claim that implementation module
 Read AGENTS.md and the architecture documents before adding code. Inspect actual Numou Core and capability contracts before selecting dependencies or build versions. Reuse the shared event envelope, reliability ports, serializer, outbox schema, inbox and relay. Never add a capability-local outbox or relay. Do not invent artifact coordinates, APIs, protocols, device support or test results.
 
 M0 deliberately establishes ownership and contracts before selecting a production build topology or implementing vendor integrations.
-## M1.31 — Gateway trust boundary\n\nGateway identities are distinct from physical controller devices. Each gateway is registered within a tenant and owns independent public signing-key generations. A gateway-attested VerifiedDeviceSession carries the exact gateway/key generation, which is revalidated and row-locked in the same transaction as the physical device trust check, inbound effect and shared inbox completion. See [M1.31 roadmap](docs/roadmap/M1.31-GATEWAY-TRUST-REGISTRY-AND-SIGNING-KEY-LIFECYCLE.md).\n\n## Device trust boundary
+## M1.31–M1.32 — Gateway trust boundary
+
+Gateway identities are distinct from physical controller devices. Each gateway is registered within a tenant and owns independent public signing-key generations. A gateway-attested VerifiedDeviceSession carries the exact gateway/key generation, which is revalidated and row-locked in the same transaction as the physical device trust check, inbound effect and shared inbox completion. M1.32 requires operator authorization and proof of possession before initial key registration, stores only the public key and challenge metadata, consumes enrollment challenges atomically, and persists nonce digests for replay detection. Exact retries of the same signed assertion are idempotent; reuse with different event/content is rejected. See [M1.31 roadmap](docs/roadmap/M1.31-GATEWAY-TRUST-REGISTRY-AND-SIGNING-KEY-LIFECYCLE.md) and [M1.32 roadmap](docs/roadmap/M1.32-GATEWAY-ENROLLMENT-AND-DURABLE-REPLAY-PROTECTION.md).
+
+## Device trust boundary
 
 AccessDevice remains the logical device registration and administrative lifecycle. DeviceTrustBinding represents one public-key identity generation for that device. It stores only an opaque external key reference and a public SHA-256 fingerprint; private keys, symmetric secrets, certificate blobs and biometric data stay outside this domain. A TRUSTED binding is necessary but not sufficient to accept an inbound event: a trusted adapter must verify the presented proof and bind it to trusted tenant/device scope. Persistence must make rotation and revocation atomic. No production event ingestion is enabled by this domain contract alone.
 
@@ -100,3 +105,8 @@ The host must authenticate the gateway peer using its actual mTLS connection, re
 
 
 - [M1.30 — Gateway trust and end-to-end connection binding](docs/roadmap/M1.30-GATEWAY-TRUST-AND-END-TO-END-CONNECTION-BINDING.md)
+
+
+## Gateway enrollment and replay controls
+
+Gateway enrollment challenges bind tenant, operator, gateway, key ID/generation, algorithm, exact public SPKI bytes, fingerprint and a short-lived 256-bit nonce. The nonce is held only by a tenant-aware protected vault; PostgreSQL stores an opaque reference and digest. Proof verification uses a versioned, domain-separated canonical representation. Challenge consumption and gateway trust registration share one JDBC transaction. Gateway attestation replay claims are persisted atomically using a digest of the nonce; raw nonces are not stored. Replay rows are retained beyond the maximum attestation lifetime and are append-only; retention cleanup is a privileged operational task, not an automatic application delete.
