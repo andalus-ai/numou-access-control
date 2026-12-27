@@ -51,6 +51,8 @@ This repository owns physical access decisions. It must not create a second pers
 - [M1.26 — Atomic device key lifecycle](docs/roadmap/M1.26-ATOMIC-DEVICE-KEY-LIFECYCLE.md)
 - [M1.27 — Device session revocation enforcement](docs/roadmap/M1.27-DEVICE-SESSION-REVOCATION-ENFORCEMENT.md)
 - [M1.28 — Transactional inbound session-gate integration](docs/roadmap/M1.28-TRANSACTIONAL-INBOUND-SESSION-GATE-INTEGRATION.md)
+- [M1.31 — Durable gateway trust registry and signing-key lifecycle](docs/roadmap/M1.31-GATEWAY-TRUST-REGISTRY-AND-SIGNING-KEY-LIFECYCLE.md)
+- [M1.32 — Gateway enrollment ceremony and durable replay protection](docs/roadmap/M1.32-GATEWAY-ENROLLMENT-AND-DURABLE-REPLAY-PROTECTION.md)
 - [ADR-0001: Physical access control ownership](docs/decisions/ADR-0001-physical-access-control-ownership.md)
 
 ## Core principles
