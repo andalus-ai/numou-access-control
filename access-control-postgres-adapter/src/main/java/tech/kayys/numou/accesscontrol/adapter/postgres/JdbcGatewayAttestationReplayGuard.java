@@ -1,12 +1,12 @@
 package tech.kayys.numou.accesscontrol.adapter.postgres;
 
-import java.security.MessageDigest;import java.sql.*;import java.time.Instant;import java.util.HexFormat;import java.util.Objects;import java.util.UUID;
+import java.security.MessageDigest;import java.sql.*;import java.time.Instant;import java.time.Clock;import java.util.HexFormat;import java.util.Objects;import java.util.UUID;
 import tech.kayys.numou.accesscontrol.application.port.GatewayAttestationReplayGuard;import tech.kayys.numou.accesscontrol.application.port.DeviceEnrollmentTransaction;import tech.kayys.numou.foundation.domain.tenant.TenantId;
 /** Durable, tenant-scoped atomic replay claim. Raw gateway nonces are never persisted. */
 public final class JdbcGatewayAttestationReplayGuard implements GatewayAttestationReplayGuard {
- private final JdbcAccessControlUnitOfWork uow;private final DeviceEnrollmentTransaction transaction;private final java.time.Duration retention;
- public JdbcGatewayAttestationReplayGuard(JdbcAccessControlUnitOfWork uow,DeviceEnrollmentTransaction transaction,java.time.Duration retention){this.uow=Objects.requireNonNull(uow);this.transaction=Objects.requireNonNull(transaction);this.retention=Objects.requireNonNull(retention);if(retention.compareTo(java.time.Duration.ofMinutes(3))<0)throw new IllegalArgumentException("Replay retention must cover the two-minute maximum attestation lifetime and clock skew");}
- @Override public ClaimResult claim(TenantId tenant,String gateway,String nonce,UUID event,String assertion,Instant expires){Objects.requireNonNull(tenant);require(gateway);require(nonce);Objects.requireNonNull(event);digestFormat(assertion);Objects.requireNonNull(expires);
+ private final JdbcAccessControlUnitOfWork uow;private final DeviceEnrollmentTransaction transaction;private final java.time.Duration retention;private final Clock clock;
+ public JdbcGatewayAttestationReplayGuard(JdbcAccessControlUnitOfWork uow,DeviceEnrollmentTransaction transaction,java.time.Duration retention,Clock clock){this.uow=Objects.requireNonNull(uow);this.transaction=Objects.requireNonNull(transaction);this.retention=Objects.requireNonNull(retention);this.clock=Objects.requireNonNull(clock);if(retention.compareTo(java.time.Duration.ofMinutes(3))<0)throw new IllegalArgumentException("Replay retention must cover the two-minute maximum attestation lifetime and clock skew");}
+ @Override public ClaimResult claim(TenantId tenant,String gateway,String nonce,UUID event,String assertion,Instant expires){Objects.requireNonNull(tenant);require(gateway);require(nonce);Objects.requireNonNull(event);digestFormat(assertion);Objects.requireNonNull(expires);if(!expires.isAfter(clock.instant()))throw new IllegalArgumentException("Cannot claim an expired gateway attestation");
   return transaction.execute(tenant,()->{var c=uow.currentConnection(tenant);String nonceDigest=sha256(nonce.getBytes(java.nio.charset.StandardCharsets.UTF_8));Instant retainUntil=expires.plus(retention);
    try(var insert=c.prepareStatement("""
     INSERT INTO access_control_gateway_attestation_nonce(tenant_id,gateway_id,nonce_digest,event_id,assertion_digest,expires_at,retain_until)
