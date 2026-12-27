@@ -254,3 +254,16 @@ A non-trivial PR must state the problem and evidence; owning capability and boun
 - If trust validation, handler execution or inbox completion fails, the entire JDBC transaction rolls back and the reactive coordinator releases the inbox lease. A failed or stale session must never mark the event handled.
 - Every event type added to the authenticated transport must expose an authenticated source-device identity and be checked against the verified session before inbox arrival.
 - Keep the compatibility reactive handler deprecated and unavailable to production transport wiring.
+
+
+## TLS device transport boundary (M1.29)
+
+- The optional access-control-transport-tls-adapter is a JDK-only adapter over application ports. Keep TLS framework, gateway, CA, KMS/HSM and vendor/controller SDK dependencies out of domain and application modules.
+- Resolve transport references against the actual live server-side TLS connection. Reject closed, replaced or mismatched connections. Never construct peer certificate evidence, connection identity or channel binding from request headers, query parameters or event payloads.
+- Bind the certificate-chain reference, connection reference and channel-binding reference to the same live connection. The channel binding must be produced by the TLS stack (preferably an exporter) and must be checked again against the current connection at event processing time.
+- Validate the X.509 path against deployment-configured trust anchors, certificate validity, client-auth EKU, digitalSignature key usage and revocation status. REVOKED and UNKNOWN revocation results both fail closed. Do not silently fall back to soft-fail or stale cached revocation state.
+- Resolve the validated leaf certificate to an existing tenant/device/key-generation registration. Its public-key SHA-256 fingerprint must equal the registered DeviceKeyFingerprint. AuthenticateDeviceSession remains responsible for authoritative tenant, device, exact key-generation and current trust-state checks.
+- Do not create a second device registry, certificate lifecycle aggregate or key-generation store. Reuse DeviceTrustBinding and the existing atomic rotate/suspend/resume/revoke use cases. CA issuance and certificate distribution remain deployment/provider responsibilities until a separately approved lifecycle contract exists.
+- A gateway-terminated TLS deployment must authenticate the gateway-to-service hop and convey an authenticated, integrity-protected binding to the original peer connection. Strip untrusted forwarded identity headers. Never treat a gateway header as proof of device identity.
+- Keep ProcessAuthenticatedAccessInboundEvent and the M1.28 transaction-bound per-event trust gate mandatory. A TLS handshake is not a substitute for per-event trust revalidation and inbox/domain atomicity.
+- No offline authorization, certificate soft-fail, listener, controller protocol, or production-ready claim is implied by this adapter. Offline behavior needs a separately approved bounded site policy and reconciliation design.
