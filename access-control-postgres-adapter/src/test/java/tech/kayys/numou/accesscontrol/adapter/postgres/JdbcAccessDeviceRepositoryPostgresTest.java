@@ -418,7 +418,7 @@ class JdbcAccessDeviceRepositoryPostgresTest {
                     "Ed25519", spki, NOW.minusSeconds(10), null, "operator:other", "other tenant enrollment");
             return null;
         });
-        var guard = new JdbcGatewayAttestationReplayGuard(unitOfWork, unitOfWork,
+        var guard = new JdbcGatewayAttestationReplayGuard(unitOfWork,
                 java.time.Duration.ofMinutes(10), java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC));
         UUID event = UUID.randomUUID();
         String assertion = "sha256:" + "c".repeat(64);
@@ -449,7 +449,7 @@ class JdbcAccessDeviceRepositoryPostgresTest {
                     "Ed25519", spki, NOW.minusSeconds(10), null, "operator:race", "test enrollment");
             return null;
         });
-        var guard = new JdbcGatewayAttestationReplayGuard(unitOfWork, unitOfWork,
+        var guard = new JdbcGatewayAttestationReplayGuard(unitOfWork,
                 java.time.Duration.ofMinutes(10), java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC));
         var start = new CountDownLatch(1);
         var executor = Executors.newFixedThreadPool(2);
@@ -525,7 +525,7 @@ class JdbcAccessDeviceRepositoryPostgresTest {
 
     @Test
     void gatewayEnrollmentNonceVaultPersistsOnlyTenantBoundCiphertext() throws Exception {
-        var vault = new JdbcGatewayEnrollmentNonceVault(unitOfWork, unitOfWork,
+        var vault = new JdbcGatewayEnrollmentNonceVault(unitOfWork,
                 new TestGatewayEnrollmentNonceProtector());
         byte[] nonce = new byte[32];
         new java.security.SecureRandom().nextBytes(nonce);
