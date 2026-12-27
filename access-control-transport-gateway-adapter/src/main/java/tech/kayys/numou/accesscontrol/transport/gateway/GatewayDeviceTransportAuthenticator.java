@@ -88,13 +88,14 @@ public final class GatewayDeviceTransportAuthenticator implements EventBoundDevi
         String digest = digest(canonicalizer.canonicalBytes(a), evidence.signature());
         GatewayAttestationReplayGuard.ClaimResult claim = replayGuard.claim(
                 a.gatewayId(), a.nonce(), a.eventId(), digest, a.expiresAt());
-        if (claim == GatewayAttestationReplayGuard.ClaimResult.REPLAY) return Optional.empty();
+        if (claim == null || claim == GatewayAttestationReplayGuard.ClaimResult.REPLAY) return Optional.empty();
 
         var expiry = a.expiresAt().isBefore(peer.expiresAt()) ? a.expiresAt() : peer.expiresAt();
+        var authenticatedAt = a.issuedAt().isAfter(now) ? now : a.issuedAt();
         String session = "gateway:" + digest;
         return Optional.of(new AuthenticatedDevicePeer(a.tenantId(), a.deviceId(), a.keyReference(),
                 a.fingerprint(), a.keyGeneration(), session, peer.channelBindingReference(),
-                a.issuedAt(), expiry));
+                authenticatedAt, expiry));
     }
 
     private boolean verify(PublicKey key, byte[] message, byte[] signatureBytes) {
