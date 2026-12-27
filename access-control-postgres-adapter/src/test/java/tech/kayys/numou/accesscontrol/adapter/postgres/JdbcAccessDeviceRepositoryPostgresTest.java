@@ -416,7 +416,7 @@ class JdbcAccessDeviceRepositoryPostgresTest {
             return null;
         });
         var guard = new JdbcGatewayAttestationReplayGuard(unitOfWork, unitOfWork,
-                java.time.Duration.ofMinutes(10));
+                java.time.Duration.ofMinutes(10), java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC));
         UUID event = UUID.randomUUID();
         String assertion = "sha256:" + "c".repeat(64);
         assertEquals(tech.kayys.numou.accesscontrol.application.port.GatewayAttestationReplayGuard.ClaimResult.NEW,
@@ -447,7 +447,7 @@ class JdbcAccessDeviceRepositoryPostgresTest {
             return null;
         });
         var guard = new JdbcGatewayAttestationReplayGuard(unitOfWork, unitOfWork,
-                java.time.Duration.ofMinutes(10));
+                java.time.Duration.ofMinutes(10), java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC));
         var start = new CountDownLatch(1);
         var executor = Executors.newFixedThreadPool(2);
         UUID event = UUID.randomUUID();
