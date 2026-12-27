@@ -275,6 +275,52 @@ class JdbcAccessDeviceRepositoryPostgresTest {
         }
     }
 
+
+    @Test
+    void gatewaySigningKeysAreTenantScopedAndLifecycleAudited() throws Exception {
+        var pair = java.security.KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        byte[] spki = pair.getPublic().getEncoded();
+        String fingerprint = "sha256:" + java.util.HexFormat.of().formatHex(
+                java.security.MessageDigest.getInstance("SHA-256").digest(spki));
+        var registry = new JdbcGatewayKeyRegistry(unitOfWork);
+        unitOfWork.execute(TENANT, () -> {
+            registry.register(TENANT, "gateway-west", "signing-1", 1, fingerprint,
+                    "Ed25519", spki, NOW.minusSeconds(10), null, "operator:17", "initial gateway enrollment");
+            return null;
+        });
+
+        var resolved = unitOfWork.execute(TENANT,
+                () -> registry.findForEvent(TENANT, "gateway-west", "signing-1", 1).orElseThrow());
+        assertTrue(resolved.trustedAt(NOW));
+        assertEquals(pair.getPublic(), resolved.publicKey());
+        assertTrue(unitOfWork.execute(OTHER,
+                () -> registry.findForEvent(OTHER, "gateway-west", "signing-1", 1).isEmpty()));
+
+        unitOfWork.execute(TENANT, () -> {
+            assertTrue(registry.transition(TENANT, "gateway-west", "signing-1", 1,
+                    "TRUSTED", "SUSPENDED", NOW, "operator:18", "gateway maintenance"));
+            assertFalse(registry.transition(TENANT, "gateway-west", "signing-1", 1,
+                    "TRUSTED", "REVOKED", NOW, "operator:18", "stale compare-and-set"));
+            assertFalse(registry.transition(TENANT, "gateway-west", "signing-1", 1,
+                    "REVOKED", "TRUSTED", NOW, "operator:18", "must never resurrect revoked key"));
+            return null;
+        });
+        var suspended = unitOfWork.execute(TENANT,
+                () -> registry.findForEvent(TENANT, "gateway-west", "signing-1", 1).orElseThrow());
+        assertFalse(suspended.trustedAt(NOW));
+    }
+
+    @Test
+    void gatewayKeyFingerprintMustMatchStoredPublicKeyBytes() throws Exception {
+        var pair = java.security.KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        var registry = new JdbcGatewayKeyRegistry(unitOfWork);
+        assertThrows(IllegalArgumentException.class, () -> unitOfWork.execute(TENANT, () -> {
+            registry.register(TENANT, "gateway-bad", "signing-1", 1, "sha256:" + "0".repeat(64),
+                    "Ed25519", pair.getPublic().getEncoded(), NOW, null, "operator:1", "bad fingerprint");
+            return null;
+        }));
+    }
+
     private AccessDevice activeDevice() {
         return AccessDevice.draft(AccessDeviceId.generate(), FacilityId.generate(), "North lobby controller",
                 Set.of(DeviceCapability.CONTROLLER, DeviceCapability.DOOR_SENSOR), Set.of()).activate();
