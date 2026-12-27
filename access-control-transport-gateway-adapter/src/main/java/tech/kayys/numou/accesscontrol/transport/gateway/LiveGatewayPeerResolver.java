@@ -5,7 +5,7 @@ import tech.kayys.numou.accesscontrol.application.port.TransportConnectionContex
 
 /**
  * Host adapter validates the gateway's actual service-side mTLS connection,
- * certificate chain, gateway registration and live channel binding.
+ * certificate chain, tenant-bound gateway registration, live gateway session reference and channel binding.
  */
 @FunctionalInterface
 public interface LiveGatewayPeerResolver {
