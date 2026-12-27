@@ -30,8 +30,10 @@ public final class GatewayAttestationCanonicalizer {
             write(out, a.eventType());
             write(out, a.payloadDigest());
             write(out, a.nonce());
-            out.writeLong(a.issuedAt().toEpochMilli());
-            out.writeLong(a.expiresAt().toEpochMilli());
+            out.writeLong(a.issuedAt().getEpochSecond());
+            out.writeInt(a.issuedAt().getNano());
+            out.writeLong(a.expiresAt().getEpochSecond());
+            out.writeInt(a.expiresAt().getNano());
             out.flush();
             return bytes.toByteArray();
         } catch (IOException impossible) {
