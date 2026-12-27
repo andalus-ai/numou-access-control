@@ -1,6 +1,9 @@
 package tech.kayys.numou.accesscontrol.transport.tls;
 
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
+import java.util.HexFormat;
 import java.util.Objects;
 import java.util.Optional;
 import tech.kayys.numou.accesscontrol.application.port.AuthenticatedDevicePeer;
@@ -27,18 +30,33 @@ public final class X509DeviceTransportAuthenticator implements DeviceTransportAu
     public Optional<AuthenticatedDevicePeer> authenticate(TransportConnectionContext connection) {
         Objects.requireNonNull(connection);
         TlsConnectionEvidence evidence = connections.resolve(connection).orElse(null);
-        if (evidence == null || !evidence.connectionReference().equals(connection.connectionReference())
+        if (evidence == null
+                || !evidence.connectionReference().equals(connection.connectionReference())
+                || !evidence.certificateChainReference().equals(connection.peerCertificateChainReference())
                 || !evidence.channelBindingReference().equals(connection.channelBindingReference())
                 || !evidence.expiresAt().isAfter(clock.instant())
                 || evidence.authenticatedAt().isAfter(clock.instant())) {
             return Optional.empty();
         }
         certificateValidator.validate(evidence.peerCertificateChain());
-        var identity = identities.resolve(evidence.peerCertificateChain().get(0)).orElse(null);
-        if (identity == null) return Optional.empty();
+        var leaf = evidence.peerCertificateChain().get(0);
+        var identity = identities.resolve(leaf).orElse(null);
+        if (identity == null || !identity.fingerprint().value().equals(publicKeyFingerprint(leaf))) {
+            return Optional.empty();
+        }
         return Optional.of(new AuthenticatedDevicePeer(identity.tenantId(), identity.deviceId(),
                 identity.keyReference(), identity.fingerprint(), identity.keyGeneration(),
                 evidence.sessionReference(), evidence.channelBindingReference(),
                 evidence.authenticatedAt(), evidence.expiresAt()));
+    }
+
+    private static String publicKeyFingerprint(java.security.cert.X509Certificate certificate) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(certificate.getPublicKey().getEncoded());
+            return "sha256:" + HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("JVM does not provide SHA-256", impossible);
+        }
     }
 }
