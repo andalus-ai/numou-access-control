@@ -463,6 +463,35 @@ class JdbcAccessDeviceRepositoryPostgresTest {
         } finally { executor.shutdownNow(); }
     }
 
+
+    @Test
+    void failedGatewayKeyRegistrationRollsBackChallengeConsumption() throws Exception {
+        var pair = java.security.KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        byte[] spki = pair.getPublic().getEncoded();
+        String fingerprint = "sha256:" + java.util.HexFormat.of().formatHex(
+                java.security.MessageDigest.getInstance("SHA-256").digest(spki));
+        var registry = new JdbcGatewayKeyRegistry(unitOfWork);
+        unitOfWork.execute(TENANT, () -> {
+            registry.register(TENANT, "gateway-atomic", "signing-1", 1, fingerprint,
+                    "Ed25519", spki, NOW.minusSeconds(10), null, "operator:1", "initial enrollment");
+            return null;
+        });
+        var challenge = tech.kayys.numou.accesscontrol.domain.GatewayEnrollmentChallenge.issue(
+                TENANT, UUID.randomUUID(), "gateway-atomic", "signing-1", 1, fingerprint,
+                "Ed25519", spki, "operator:2", "vault-ref:atomic", "sha256:" + "b".repeat(64),
+                NOW.minusSeconds(5), NOW.plusSeconds(90));
+        var challenges = new JdbcGatewayEnrollmentChallengeRepository(unitOfWork);
+        unitOfWork.execute(TENANT, () -> { challenges.insert(challenge); return null; });
+        assertThrows(IllegalStateException.class, () -> unitOfWork.execute(TENANT, () -> {
+            assertTrue(challenges.consumeIfPending(TENANT, challenge.id(), NOW));
+            registry.register(TENANT, "gateway-atomic", "signing-1", 1, fingerprint,
+                    "Ed25519", spki, NOW, null, "operator:2", "should roll back");
+            return null;
+        }));
+        assertEquals(tech.kayys.numou.accesscontrol.domain.GatewayEnrollmentChallengeStatus.PENDING,
+                unitOfWork.execute(TENANT, () -> challenges.find(TENANT, challenge.id()).orElseThrow().status()));
+    }
+
     private AccessDevice activeDevice() {
         return AccessDevice.draft(AccessDeviceId.generate(), FacilityId.generate(), "North lobby controller",
                 Set.of(DeviceCapability.CONTROLLER, DeviceCapability.DOOR_SENSOR), Set.of()).activate();
