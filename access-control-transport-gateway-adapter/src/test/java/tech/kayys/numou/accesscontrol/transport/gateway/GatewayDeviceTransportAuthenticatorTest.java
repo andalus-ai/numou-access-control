@@ -47,6 +47,9 @@ class GatewayDeviceTransportAuthenticatorTest {
         assertEquals(attestation.deviceId(), peer.deviceId());
         assertEquals(attestation.keyGeneration(), peer.keyGeneration());
         assertEquals("gateway-channel-1", peer.channelBindingReference());
+        assertEquals("gateway-a", peer.gatewayKeyIdentity().gatewayId());
+        assertEquals("signing-key-1", peer.gatewayKeyIdentity().keyId());
+        assertEquals(1, peer.gatewayKeyIdentity().generation());
         assertTrue(peer.expiresAt().isBefore(now.plusSeconds(21)));
     }
 
