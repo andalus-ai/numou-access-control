@@ -98,6 +98,55 @@ class GatewayDeviceTransportAuthenticatorTest {
         assertTrue(authenticator.authenticate(context).isEmpty());
     }
 
+
+    @Test
+    void rejectsAttestationFromAnotherLiveGatewaySession() throws Exception {
+        var now = Instant.parse("2026-12-27T10:00:00Z");
+        var clock = Clock.fixed(now, ZoneOffset.UTC);
+        KeyPair pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        UUID eventId = UUID.randomUUID();
+        var attestation = attestation(eventId, now);
+        var canonicalizer = new GatewayAttestationCanonicalizer();
+        byte[] signature = sign(pair, canonicalizer.canonicalBytes(attestation));
+        var authenticator = new GatewayDeviceTransportAuthenticator(
+                ignored -> java.util.Optional.of(new AuthenticatedGatewayPeer("gateway-a", "different-live-session",
+                        "gateway-channel-1", now.minusSeconds(30), now.plusSeconds(60))),
+                ignored -> java.util.Optional.of(new GatewayAttestationEvidence(attestation, signature)),
+                (tenant, gateway, keyId) -> java.util.Optional.of(new tech.kayys.numou.accesscontrol.application.port.GatewayKeyTrustState(
+                        tenant, gateway, keyId, 1, "sha256:" + "f".repeat(64), "TRUSTED",
+                        pair.getPublic(), now.minusSeconds(10), now.plusSeconds(120))),
+                (tenant, gateway, nonce, id, digest, expiry) -> GatewayAttestationReplayGuard.ClaimResult.NEW,
+                canonicalizer, "numou-access-control", "Ed25519",
+                Duration.ofSeconds(30), Duration.ofSeconds(2), clock);
+        var context = new TransportConnectionContext("connection-1", "gateway-cert-1",
+                "gateway-channel-1", eventId, "access.controller.acknowledged.v1", PAYLOAD_DIGEST);
+        assertTrue(authenticator.authenticate(context).isEmpty());
+    }
+
+    @Test
+    void acceptsExactAssertionRetryFromSameGatewaySession() throws Exception {
+        var now = Instant.parse("2026-12-27T10:00:00Z");
+        var clock = Clock.fixed(now, ZoneOffset.UTC);
+        KeyPair pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        UUID eventId = UUID.randomUUID();
+        var attestation = attestation(eventId, now);
+        var canonicalizer = new GatewayAttestationCanonicalizer();
+        byte[] signature = sign(pair, canonicalizer.canonicalBytes(attestation));
+        var authenticator = new GatewayDeviceTransportAuthenticator(
+                ignored -> java.util.Optional.of(new AuthenticatedGatewayPeer("gateway-a", "gateway-session-123",
+                        "gateway-channel-1", now.minusSeconds(30), now.plusSeconds(60))),
+                ignored -> java.util.Optional.of(new GatewayAttestationEvidence(attestation, signature)),
+                (tenant, gateway, keyId) -> java.util.Optional.of(new tech.kayys.numou.accesscontrol.application.port.GatewayKeyTrustState(
+                        tenant, gateway, keyId, 1, "sha256:" + "f".repeat(64), "TRUSTED",
+                        pair.getPublic(), now.minusSeconds(10), now.plusSeconds(120))),
+                (tenant, gateway, nonce, id, digest, expiry) -> GatewayAttestationReplayGuard.ClaimResult.SAME_ASSERTION,
+                canonicalizer, "numou-access-control", "Ed25519",
+                Duration.ofSeconds(30), Duration.ofSeconds(2), clock);
+        var context = new TransportConnectionContext("connection-1", "gateway-cert-1",
+                "gateway-channel-1", eventId, "access.controller.acknowledged.v1", PAYLOAD_DIGEST);
+        assertTrue(authenticator.authenticate(context).isPresent());
+    }
+
     private static GatewayDeviceAttestation attestation(UUID eventId, Instant now) {
         return new GatewayDeviceAttestation("gateway-a", "signing-key-1", "numou-access-control",
                 new TenantId(UUID.randomUUID()), AccessDeviceId.generate(),
