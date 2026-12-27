@@ -47,8 +47,11 @@ public final class GatewayDeviceTransportAuthenticator implements EventBoundDevi
             throw new IllegalArgumentException("Unsupported gateway signature algorithm");
         }
         this.maximumAssertionLifetime = positive(maximumAssertionLifetime);
+        if (this.maximumAssertionLifetime.compareTo(Duration.ofMinutes(2)) > 0)
+            throw new IllegalArgumentException("Gateway assertion lifetime must not exceed two minutes");
         this.allowedClockSkew = Objects.requireNonNull(allowedClockSkew);
-        if (allowedClockSkew.isNegative()) throw new IllegalArgumentException("Clock skew cannot be negative");
+        if (allowedClockSkew.isNegative() || allowedClockSkew.compareTo(Duration.ofSeconds(30)) > 0)
+            throw new IllegalArgumentException("Gateway clock skew must be between zero and thirty seconds");
         this.clock = Objects.requireNonNull(clock);
     }
 
@@ -88,7 +91,7 @@ public final class GatewayDeviceTransportAuthenticator implements EventBoundDevi
         if (claim == GatewayAttestationReplayGuard.ClaimResult.REPLAY) return Optional.empty();
 
         var expiry = a.expiresAt().isBefore(peer.expiresAt()) ? a.expiresAt() : peer.expiresAt();
-        String session = a.gatewayId() + ":" + a.gatewaySessionReference() + ":" + a.nonce();
+        String session = "gateway:" + digest;
         return Optional.of(new AuthenticatedDevicePeer(a.tenantId(), a.deviceId(), a.keyReference(),
                 a.fingerprint(), a.keyGeneration(), session, peer.channelBindingReference(),
                 a.issuedAt(), expiry));
