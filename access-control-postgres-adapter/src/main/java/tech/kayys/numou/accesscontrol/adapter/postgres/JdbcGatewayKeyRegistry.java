@@ -1,6 +1,8 @@
 package tech.kayys.numou.accesscontrol.adapter.postgres;
 
 import java.security.KeyFactory;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 import java.security.PublicKey;
 import java.security.spec.X509EncodedKeySpec;
 import java.sql.SQLException;
@@ -51,8 +53,12 @@ public final class JdbcGatewayKeyRegistry implements GatewayKeyRegistry {
         } catch(Exception failure) { throw new IllegalStateException("Failed to resolve tenant gateway signing key",failure); }
     }
     @Override public void register(TenantId tenantId,String gatewayId,String keyId,long generation,
-            String fingerprint,String keyAlgorithm,byte[] spki,Instant validFrom,Instant expiresAt) {
+            String fingerprint,String keyAlgorithm,byte[] spki,Instant validFrom,Instant expiresAt, String actorReference, String reason) {
         if(generation<1||spki==null||spki.length<32||spki.length>8192)throw new IllegalArgumentException("Invalid gateway key material");
+        try {
+            String actual="sha256:"+HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(spki));
+            if(!actual.equals(fingerprint)) throw new IllegalArgumentException("Gateway key fingerprint does not match SPKI bytes");
+        } catch(java.security.NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
         if(!java.util.Set.of("Ed25519","EC","RSA").contains(keyAlgorithm))throw new IllegalArgumentException("Unsupported public-key algorithm");
         var connection=unitOfWork.currentConnection(tenantId);
         try(var gateway=connection.prepareStatement("""
@@ -71,13 +77,16 @@ public final class JdbcGatewayKeyRegistry implements GatewayKeyRegistry {
             key.setTimestamp(8,Timestamp.from(validFrom));if(expiresAt==null)key.setNull(9,java.sql.Types.TIMESTAMP_WITH_TIMEZONE);
             else key.setTimestamp(9,Timestamp.from(expiresAt));key.executeUpdate();
         } catch(SQLException e){throw new IllegalStateException("Failed to register gateway signing key",e);}
-        appendAudit(tenantId,gatewayId,keyId,generation,"REGISTERED",null,"TRUSTED",validFrom,"Initial verified registration");
+        appendAudit(tenantId,gatewayId,keyId,generation,"REGISTERED",null,"TRUSTED",validFrom,actorReference,reason);
     }
     @Override public boolean transition(TenantId tenantId,String gatewayId,String keyId,long generation,
             String expectedStatus,String nextStatus,Instant changedAt,String actorReference,String reason) {
         if(!java.util.Set.of("TRUSTED","SUSPENDED","REVOKED").contains(expectedStatus)
                 ||!java.util.Set.of("TRUSTED","SUSPENDED","REVOKED").contains(nextStatus)
-                ||expectedStatus.equals(nextStatus))throw new IllegalArgumentException("Invalid gateway trust transition");
+                ||expectedStatus.equals(nextStatus)
+                ||!(expectedStatus.equals("TRUSTED")&&(nextStatus.equals("SUSPENDED")||nextStatus.equals("REVOKED"))
+                ||expectedStatus.equals("SUSPENDED")&&(nextStatus.equals("TRUSTED")||nextStatus.equals("REVOKED"))))
+            throw new IllegalArgumentException("Invalid gateway trust transition");
         var connection=unitOfWork.currentConnection(tenantId);
         try(var s=connection.prepareStatement("""
                 UPDATE access_control_gateway_signing_key SET status=?
@@ -89,11 +98,11 @@ public final class JdbcGatewayKeyRegistry implements GatewayKeyRegistry {
         } catch(SQLException e){throw new IllegalStateException("Failed to transition gateway signing key",e);}
         appendAudit(tenantId,gatewayId,keyId,generation,
                 "REVOKED".equals(nextStatus)?"REVOKED":"SUSPENDED".equals(nextStatus)?"SUSPENDED":"RESUMED",
-                expectedStatus,nextStatus,changedAt,actorReference+" | "+reason);
+                expectedStatus,nextStatus,changedAt,actorReference,reason);
         return true;
     }
     private void appendAudit(TenantId tenantId,String gatewayId,String keyId,long generation,String action,
-            String previous,String resulting,Instant at,String reason) {
+            String previous,String resulting,Instant at,String actorReference,String reason) {
         var c=unitOfWork.currentConnection(tenantId);
         try(var s=c.prepareStatement("""
                 INSERT INTO access_control_gateway_trust_audit
@@ -101,7 +110,7 @@ public final class JdbcGatewayKeyRegistry implements GatewayKeyRegistry {
                 VALUES(?,?,?,?,?,?,?,?,?,?,?)
                 """)) {
             s.setObject(1,UUID.randomUUID());s.setObject(2,tenantId.value());s.setString(3,gatewayId);
-            s.setString(4,keyId);s.setLong(5,generation);s.setString(6,"trusted-host-operator");
+            s.setString(4,keyId);s.setLong(5,generation);s.setString(6,actorReference);
             s.setString(7,action);s.setString(8,previous);s.setString(9,resulting);
             s.setTimestamp(10,Timestamp.from(at));s.setString(11,reason);s.executeUpdate();
         } catch(SQLException e){throw new IllegalStateException("Failed to append gateway trust audit",e);}
