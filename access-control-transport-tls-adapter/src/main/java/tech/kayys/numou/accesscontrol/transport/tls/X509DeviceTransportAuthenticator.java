@@ -29,13 +29,14 @@ public final class X509DeviceTransportAuthenticator implements DeviceTransportAu
     @Override
     public Optional<AuthenticatedDevicePeer> authenticate(TransportConnectionContext connection) {
         Objects.requireNonNull(connection);
+        var now = clock.instant();
         TlsConnectionEvidence evidence = connections.resolve(connection).orElse(null);
         if (evidence == null
                 || !evidence.connectionReference().equals(connection.connectionReference())
                 || !evidence.certificateChainReference().equals(connection.peerCertificateChainReference())
                 || !evidence.channelBindingReference().equals(connection.channelBindingReference())
-                || !evidence.expiresAt().isAfter(clock.instant())
-                || evidence.authenticatedAt().isAfter(clock.instant())) {
+                || !evidence.expiresAt().isAfter(now)
+                || evidence.authenticatedAt().isAfter(now)) {
             return Optional.empty();
         }
         certificateValidator.validate(evidence.peerCertificateChain());
