@@ -287,3 +287,15 @@ A non-trivial PR must state the problem and evidence; owning capability and boun
 - Keep the gateway assertion signature canonicalizer versioned and domain-separated. Any schema or canonical encoding change requires a new protocol version; do not silently change V1 field order or encoding.
 - The gateway attestation replay guard is a mandatory durable host port. An in-memory/no-op implementation is not production-safe. SAME_ASSERTION is allowed only for exact assertion digest and event ID; different content under the same gateway nonce is a replay.
 - A gateway attestation is not a bearer session. Its expiry must be short and no longer than the authenticated gateway connection. The service-side verified session remains bound to the current gateway-to-service channel binding and must be revalidated on every event by the M1.28 transaction gate.
+
+
+## Gateway principal and signing-key trust
+
+- A gateway is a distinct transport principal, not an AccessDevice and not a device-key generation. Keep gateway identity and key lifecycle separate from controller identity.
+- Gateway registrations and signing keys are tenant-bound. Resolve keys using the attested tenant plus gateway ID and key ID; never perform a global gateway-key lookup.
+- Only a currently TRUSTED key on an ACTIVE gateway may verify an attestation. Carry the exact gateway ID, key ID and generation from trusted ingress into the server-created VerifiedDeviceSession.
+- Every gateway-attested event must revalidate and lock the exact gateway/key rows in the same tenant JDBC transaction as the device trust check, business effect and inbox completion. Configure ExecuteAuthenticatedDeviceEvent with both device and gateway trust repositories. If gateway identity is present but the gateway trust repository is absent, fail closed.
+- Key lifecycle changes are compare-and-set operations with immutable audit provenance. A revoked generation is terminal; rotation uses a strictly increasing generation. Suspend/revoke operations must serialize against event processing through the same row locks.
+- Persist only public SubjectPublicKeyInfo, algorithm, fingerprint and lifecycle metadata. Private signing keys belong in a KMS/HSM or gateway secure hardware, never this database.
+- The host must authorize gateway enrollment operators and verify proof of possession before calling registry registration. The registry is not itself an enrollment ceremony or operator authorization mechanism.
+- Gateway signing-key replay protection remains a separate durable requirement. Do not interpret a valid signature or trust row as replay protection.
