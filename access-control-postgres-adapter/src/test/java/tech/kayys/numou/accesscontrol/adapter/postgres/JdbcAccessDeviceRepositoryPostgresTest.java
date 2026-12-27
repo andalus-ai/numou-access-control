@@ -292,7 +292,7 @@ class JdbcAccessDeviceRepositoryPostgresTest {
         var resolved = unitOfWork.execute(TENANT,
                 () -> registry.findForEvent(TENANT, "gateway-west", "signing-1", 1).orElseThrow());
         assertTrue(resolved.trustedAt(NOW));
-        assertEquals(pair.getPublic(), resolved.publicKey());
+        assertArrayEquals(pair.getPublic().getEncoded(), resolved.publicKey().getEncoded());
         assertTrue(unitOfWork.execute(OTHER,
                 () -> registry.findForEvent(OTHER, "gateway-west", "signing-1", 1).isEmpty()));
 
