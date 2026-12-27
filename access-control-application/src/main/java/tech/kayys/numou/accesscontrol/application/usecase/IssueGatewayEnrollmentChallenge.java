@@ -28,7 +28,7 @@ public final class IssueGatewayEnrollmentChallenge {
  public record Command(TenantId tenantId,String operatorReference,String gatewayId,String keyId,long generation,String fingerprint,String keyAlgorithm,byte[] subjectPublicKeyInfo){
   public Command{Objects.requireNonNull(tenantId);operatorReference=text(operatorReference);gatewayId=text(gatewayId);keyId=text(keyId);fingerprint=text(fingerprint);keyAlgorithm=text(keyAlgorithm);Objects.requireNonNull(subjectPublicKeyInfo);subjectPublicKeyInfo=subjectPublicKeyInfo.clone();if(subjectPublicKeyInfo.length<32||subjectPublicKeyInfo.length>8192)throw new IllegalArgumentException("Invalid public key encoding size");if(generation!=1)throw new IllegalArgumentException("Initial gateway enrollment must start at generation 1");}
   @Override public byte[] subjectPublicKeyInfo(){return subjectPublicKeyInfo.clone();}
-  private static String text(String s){Objects.requireNonNull(s);if(s.isBlank())throw new IllegalArgumentException("Required value is blank");return s.trim();}
+  private static String text(String s){Objects.requireNonNull(s);String value=s.trim();if(value.isEmpty()||value.length()>512||value.chars().anyMatch(Character::isISOControl))throw new IllegalArgumentException("Required value must be bounded non-blank text");return value;}
  }
  public record Issued(UUID challengeId,byte[] nonce,Instant expiresAt){public Issued{nonce=nonce.clone();}@Override public byte[] nonce(){return nonce.clone();}public void destroy(){java.util.Arrays.fill(nonce,(byte)0);}}
 }
