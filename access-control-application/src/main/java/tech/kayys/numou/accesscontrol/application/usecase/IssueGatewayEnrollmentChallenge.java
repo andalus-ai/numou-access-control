@@ -21,7 +21,7 @@ public final class IssueGatewayEnrollmentChallenge {
   finally { java.util.Arrays.fill(responseNonce,(byte)0); material.destroy(); }
  }
  public record Command(TenantId tenantId,String operatorReference,String gatewayId,String keyId,long generation,String fingerprint,String keyAlgorithm,byte[] subjectPublicKeyInfo){
-  public Command{Objects.requireNonNull(tenantId);operatorReference=text(operatorReference);gatewayId=text(gatewayId);keyId=text(keyId);fingerprint=text(fingerprint);keyAlgorithm=text(keyAlgorithm);Objects.requireNonNull(subjectPublicKeyInfo);subjectPublicKeyInfo=subjectPublicKeyInfo.clone();if(generation!=1)throw new IllegalArgumentException("Initial gateway enrollment must start at generation 1");}
+  public Command{Objects.requireNonNull(tenantId);operatorReference=text(operatorReference);gatewayId=text(gatewayId);keyId=text(keyId);fingerprint=text(fingerprint);keyAlgorithm=text(keyAlgorithm);Objects.requireNonNull(subjectPublicKeyInfo);subjectPublicKeyInfo=subjectPublicKeyInfo.clone();if(subjectPublicKeyInfo.length<32||subjectPublicKeyInfo.length>8192)throw new IllegalArgumentException("Invalid public key encoding size");if(generation!=1)throw new IllegalArgumentException("Initial gateway enrollment must start at generation 1");}
   @Override public byte[] subjectPublicKeyInfo(){return subjectPublicKeyInfo.clone();}
   private static String text(String s){Objects.requireNonNull(s);if(s.isBlank())throw new IllegalArgumentException("Required value is blank");return s.trim();}
  }
