@@ -42,6 +42,10 @@ public final class GatewayDeviceTransportAuthenticator implements EventBoundDevi
         this.canonicalizer = Objects.requireNonNull(canonicalizer);
         this.audience = require(audience);
         this.signatureAlgorithm = require(signatureAlgorithm);
+        if (!java.util.Set.of("Ed25519", "SHA256withECDSA", "SHA384withECDSA",
+                "SHA256withRSA", "SHA384withRSA").contains(this.signatureAlgorithm)) {
+            throw new IllegalArgumentException("Unsupported gateway signature algorithm");
+        }
         this.maximumAssertionLifetime = positive(maximumAssertionLifetime);
         this.allowedClockSkew = Objects.requireNonNull(allowedClockSkew);
         if (allowedClockSkew.isNegative()) throw new IllegalArgumentException("Clock skew cannot be negative");
@@ -70,7 +74,6 @@ public final class GatewayDeviceTransportAuthenticator implements EventBoundDevi
                 || a.issuedAt().isAfter(now.plus(allowedClockSkew))
                 || !a.expiresAt().isAfter(now)
                 || a.expiresAt().isAfter(a.issuedAt().plus(maximumAssertionLifetime))
-                || a.issuedAt().isBefore(peer.authenticatedAt().minus(allowedClockSkew))
                 || a.expiresAt().isAfter(peer.expiresAt())) {
             return Optional.empty();
         }
