@@ -38,6 +38,11 @@ public final class ProcessAuthenticatedAccessInboundEvent {
         Objects.requireNonNull(envelope);
 
         VerifiedDeviceSession session = authenticateSession.authenticate(trustedTenant, liveConnection);
+        if (liveConnection.hasEventBinding()
+                && (!liveConnection.eventId().equals(envelope.metadata().eventId().value())
+                    || !liveConnection.eventType().equals(envelope.eventType()))) {
+            throw new SecurityException("Gateway transport proof is bound to a different inbound event");
+        }
         Instant now = clock.instant();
         if (!session.isBoundTo(liveConnection.channelBindingReference(), now))
             throw new SecurityException("Verified device session is expired or bound to another live channel");

@@ -29,6 +29,10 @@ public final class AuthenticateDeviceSession {
     public VerifiedDeviceSession authenticate(TenantId expectedTenant, TransportConnectionContext connection) {
         Objects.requireNonNull(expectedTenant); Objects.requireNonNull(connection);
         Instant now=clock.instant();
+        if (authenticator instanceof tech.kayys.numou.accesscontrol.application.port.EventBoundDeviceTransportAuthenticator
+                && !connection.hasEventBinding()) {
+            throw new SecurityException("This transport requires a proof bound to the exact inbound event");
+        }
         AuthenticatedDevicePeer peer=authenticator.authenticate(connection)
                 .orElseThrow(()->new SecurityException("Device transport authentication failed"));
         if(!expectedTenant.equals(peer.tenantId()))

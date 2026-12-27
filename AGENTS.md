@@ -254,3 +254,36 @@ A non-trivial PR must state the problem and evidence; owning capability and boun
 - If trust validation, handler execution or inbox completion fails, the entire JDBC transaction rolls back and the reactive coordinator releases the inbox lease. A failed or stale session must never mark the event handled.
 - Every event type added to the authenticated transport must expose an authenticated source-device identity and be checked against the verified session before inbox arrival.
 - Keep the compatibility reactive handler deprecated and unavailable to production transport wiring.
+
+
+## TLS device transport boundary (M1.29)
+
+- The optional access-control-transport-tls-adapter is a JDK-only adapter over application ports. Keep TLS framework, gateway, CA, KMS/HSM and vendor/controller SDK dependencies out of domain and application modules.
+- Resolve transport references against the actual live server-side TLS connection. Reject closed, replaced or mismatched connections. Never construct peer certificate evidence, connection identity or channel binding from request headers, query parameters or event payloads.
+- Bind the certificate-chain reference, connection reference and channel-binding reference to the same live connection. The channel binding must be produced by the TLS stack (preferably an exporter) and must be checked again against the current connection at event processing time.
+- Validate the X.509 path against deployment-configured trust anchors, certificate validity, client-auth EKU, digitalSignature key usage and revocation status. REVOKED and UNKNOWN revocation results both fail closed. Do not silently fall back to soft-fail or stale cached revocation state.
+- Resolve the validated leaf certificate to an existing tenant/device/key-generation registration. Its public-key SHA-256 fingerprint must equal the registered DeviceKeyFingerprint. AuthenticateDeviceSession remains responsible for authoritative tenant, device, exact key-generation and current trust-state checks.
+- Do not create a second device registry, certificate lifecycle aggregate or key-generation store. Reuse DeviceTrustBinding and the existing atomic rotate/suspend/resume/revoke use cases. CA issuance and certificate distribution remain deployment/provider responsibilities until a separately approved lifecycle contract exists.
+- A gateway-terminated TLS deployment must authenticate the gateway-to-service hop and convey an authenticated, integrity-protected binding to the original peer connection. Strip untrusted forwarded identity headers. Never treat a gateway header as proof of device identity.
+- Keep ProcessAuthenticatedAccessInboundEvent and the M1.28 transaction-bound per-event trust gate mandatory. A TLS handshake is not a substitute for per-event trust revalidation and inbox/domain atomicity.
+- No offline authorization, certificate soft-fail, listener, controller protocol, or production-ready claim is implied by this adapter. Offline behavior needs a separately approved bounded site policy and reconciliation design.
+
+
+## Trusted gateway transport boundary (M1.30)
+
+- A TLS-terminating gateway is a separate principal. Authenticate its actual service-side mTLS connection and map the peer certificate to an active gateway registration; do not trust X-Forwarded-*, client-certificate headers, arbitrary metadata or a gateway ID supplied by the request.
+- The gateway must sign a versioned, domain-separated attestation binding gateway ID/key ID, audience, tenant, device, exact device key reference/fingerprint/generation, original device connection reference, digest of the original device TLS channel binding, event ID/type, digest of the exact received event bytes, nonce and bounded issued/expiry times.
+- The host must construct TransportConnectionContext from its live server-side connection and exact event bytes. It must resolve the gateway peer and signed assertion from trusted connection/request state, never deserialize the assertion from untrusted forwarding headers.
+- The gateway assertion is verified against an authoritative gateway signing-key registry. Restrict algorithms to approved asymmetric signatures; do not accept shared HMAC secrets as gateway identity proofs.
+- The attestation audience must equal this service's configured audience. The assertion must match the authenticated gateway peer, current service-side channel binding, exact event ID/type/payload digest and maximum lifetime. Reject unknown keys, expired/future assertions and any mismatch.
+- GatewayAttestationReplayGuard must be a durable atomic store keyed by gateway identity and nonce. Permit SAME_ASSERTION only for the exact same signed assertion and event (safe retry through the shared inbox); reject nonce reuse with different content. Expired assertions must not be accepted merely because a replay row was purged.
+- The VerifiedDeviceSession channel binding for gateway deployments is the live gateway-to-service channel binding. The signed assertion separately attests the original device connection and its TLS channel-binding digest. This keeps M1.28's current-connection comparison meaningful without pretending the device's original TLS exporter is the service-side exporter.
+- The existing AuthenticateDeviceSession must still validate tenant, device, exact key generation and current trust state. Every event must still pass the M1.28 row-lock gate in the same transaction as domain effects and shared inbox completion.
+- The gateway's attestation signature is only as trustworthy as the gateway's own device-side authentication. The gateway must verify original controller mTLS/certificate status and device registration before signing. This repository does not implement that gateway runtime.
+- Never accept a forwarded identity header as a fallback if the attestation, gateway mTLS peer, replay guard or event binding is missing. Fail closed.
+
+
+- The gateway transport adapter is optional and separate from direct TLS transport. Its event-bound authenticator requires `TransportConnectionContext` to carry event ID/type and a SHA-256 digest of the exact received event bytes; ingress code must bind those values to the decoded event envelope. Never accept those fields from client-controlled metadata.
+- Keep the gateway assertion signature canonicalizer versioned and domain-separated. Any schema or canonical encoding change requires a new protocol version; do not silently change V1 field order or encoding.
+- The gateway attestation replay guard is a mandatory durable host port. An in-memory/no-op implementation is not production-safe. SAME_ASSERTION is allowed only for exact assertion digest and event ID; different content under the same gateway nonce is a replay.
+- A gateway attestation is not a bearer session. Its expiry must be short and no longer than the authenticated gateway connection. The service-side verified session remains bound to the current gateway-to-service channel binding and must be revalidated on every event by the M1.28 transaction gate.
