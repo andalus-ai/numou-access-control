@@ -586,7 +586,7 @@ class JdbcAccessDeviceRepositoryPostgresTest {
         private final byte[] key = new byte[32];
         private final java.security.SecureRandom random = new java.security.SecureRandom();
         private TestGatewayEnrollmentNonceProtector() { random.nextBytes(key); }
-        @Override public EncryptedNonce encrypt(TenantId tenant, String reference, byte[] plaintext) {
+        @Override public tech.kayys.numou.accesscontrol.application.port.GatewayEnrollmentNonceProtector.EncryptedNonce encrypt(TenantId tenant, String reference, byte[] plaintext) {
             try {
                 byte[] iv = new byte[12]; random.nextBytes(iv);
                 var cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
@@ -598,7 +598,7 @@ class JdbcAccessDeviceRepositoryPostgresTest {
                 System.arraycopy(iv, 0, combined, 0, iv.length);
                 System.arraycopy(encrypted, 0, combined, iv.length, encrypted.length);
                 java.util.Arrays.fill(encrypted, (byte) 0);
-                return new EncryptedNonce("test-kms-key:v1", combined);
+                return new tech.kayys.numou.accesscontrol.application.port.GatewayEnrollmentNonceProtector.EncryptedNonce("test-kms-key:v1", combined);
             } catch (Exception e) { throw new IllegalStateException(e); }
         }
         @Override public byte[] decrypt(TenantId tenant, String reference, String keyReference, byte[] ciphertext) {
