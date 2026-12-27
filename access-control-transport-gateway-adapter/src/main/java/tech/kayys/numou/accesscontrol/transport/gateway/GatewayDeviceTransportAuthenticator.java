@@ -10,7 +10,7 @@ import java.util.Optional;
 import tech.kayys.numou.accesscontrol.application.port.AuthenticatedDevicePeer;
 import tech.kayys.numou.accesscontrol.application.port.EventBoundDeviceTransportAuthenticator;
 import tech.kayys.numou.accesscontrol.application.port.GatewayKeySessionIdentity;
-import tech.kayys.numou.accesscontrol.application.port.GatewayKeyTrustState;
+import tech.kayys.numou.accesscontrol.application.port.GatewayKeyTrustState;\nimport tech.kayys.numou.accesscontrol.application.port.GatewayAttestationReplayGuard;
 import tech.kayys.numou.accesscontrol.application.port.TransportConnectionContext;
 
 /** Verifies event-bound gateway assertions and the authenticated live gateway connection. */
@@ -58,7 +58,7 @@ public final class GatewayDeviceTransportAuthenticator implements EventBoundDevi
                 ||!trust.keyId().equals(a.signingKeyId())||!trust.trustedAt(now)
                 ||!verify(trust.publicKey(),canonicalizer.canonicalBytes(a),evidence.signature())) return Optional.empty();
         String digest=digest(canonicalizer.canonicalBytes(a),evidence.signature());
-        var claim=replayGuard.claim(a.gatewayId(),a.nonce(),a.eventId(),digest,a.expiresAt());
+        var claim=replayGuard.claim(a.tenantId(),a.gatewayId(),a.nonce(),a.eventId(),digest,a.expiresAt());
         if(claim==null||claim==GatewayAttestationReplayGuard.ClaimResult.REPLAY) return Optional.empty();
         var expiry=a.expiresAt().isBefore(peer.expiresAt())?a.expiresAt():peer.expiresAt();
         var authenticatedAt=a.issuedAt().isAfter(now)?now:a.issuedAt();
