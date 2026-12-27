@@ -1,15 +1,13 @@
 package tech.kayys.numou.accesscontrol.application.port;
 
+import java.util.UUID;
+import tech.kayys.numou.event.domain.BusinessEvent;
 import tech.kayys.numou.foundation.domain.tenant.TenantId;
 
-import java.sql.Connection;
-import java.util.function.Function;
-
-/**
- * Runs an inbound event's domain effect and shared inbox completion on the
- * same tenant-scoped JDBC transaction.
- */
+/** Atomically applies one authenticated inbound event and completes its shared inbox claim. */
 @FunctionalInterface
 public interface AccessInboundEventTransaction {
-    <T> T executeWithConnection(TenantId tenantId, Function<Connection, T> work);
+    void applyAndComplete(TenantId tenantId, String tenantQualifiedEventKey,
+            UUID claimToken, BusinessEvent event, VerifiedDeviceSession session,
+            String currentChannelBindingReference);
 }

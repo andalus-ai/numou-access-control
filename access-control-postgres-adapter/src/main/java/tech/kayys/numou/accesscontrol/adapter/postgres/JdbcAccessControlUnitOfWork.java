@@ -19,42 +19,28 @@ public final class JdbcAccessControlUnitOfWork implements AccessDecisionTransact
     private final ThreadLocal<Connection> current = new ThreadLocal<>();
     private final ThreadLocal<TenantId> tenant = new ThreadLocal<>();
 
-    public JdbcAccessControlUnitOfWork(DataSource dataSource) {
-        this.dataSource = Objects.requireNonNull(dataSource);
-    }
+    public JdbcAccessControlUnitOfWork(DataSource dataSource) { this.dataSource = Objects.requireNonNull(dataSource); }
 
-    @Override
-    public <T> T execute(TenantId tenantId, Supplier<T> work) {
+    @Override public <T> T execute(TenantId tenantId, Supplier<T> work) {
         Objects.requireNonNull(tenantId, "Tenant id must not be null");
         Objects.requireNonNull(work, "Work must not be null");
         if (current.get() != null) throw new IllegalStateException("Nested access-control transactions are not supported");
         try (Connection connection = dataSource.getConnection()) {
             boolean originalAutoCommit = connection.getAutoCommit();
             connection.setAutoCommit(false);
-            current.set(connection);
-            tenant.set(tenantId);
+            current.set(connection); tenant.set(tenantId);
             try {
                 try (var statement = connection.prepareStatement("select set_config('app.tenant_id', ?, true)")) {
-                    statement.setString(1, tenantId.value().toString());
-                    statement.execute();
+                    statement.setString(1, tenantId.value().toString()); statement.execute();
                 }
-                T result = work.get();
-                connection.commit();
-                return result;
+                T result = work.get(); connection.commit(); return result;
             } catch (SQLException failure) {
-                rollback(connection, failure);
-                throw new IllegalStateException("Access-control transaction failed", failure);
+                rollback(connection, failure); throw new IllegalStateException("Access-control transaction failed", failure);
             } catch (RuntimeException | Error failure) {
-                rollback(connection, failure);
-                throw failure;
+                rollback(connection, failure); throw failure;
             } finally {
-                current.remove();
-                tenant.remove();
-                try {
-                    connection.setAutoCommit(originalAutoCommit);
-                } catch (SQLException ignored) {
-                    // The connection is closed by try-with-resources; preserve the original outcome.
-                }
+                current.remove(); tenant.remove();
+                try { connection.setAutoCommit(originalAutoCommit); } catch (SQLException ignored) { }
             }
         } catch (SQLException failure) {
             throw new IllegalStateException("Access-control transaction failed", failure);
@@ -68,22 +54,12 @@ public final class JdbcAccessControlUnitOfWork implements AccessDecisionTransact
     }
 
     Connection currentConnection(TenantId expectedTenant) {
-        Connection connection = current.get();
-        TenantId activeTenant = tenant.get();
-        if (connection == null || activeTenant == null) {
-            throw new IllegalStateException("Repository access requires an active access-control transaction");
-        }
-        if (!activeTenant.equals(expectedTenant)) {
-            throw new SecurityException("Repository tenant does not match the active transaction tenant");
-        }
+        Connection connection=current.get();TenantId activeTenant=tenant.get();
+        if(connection==null||activeTenant==null)throw new IllegalStateException("Repository access requires an active access-control transaction");
+        if(!activeTenant.equals(expectedTenant))throw new SecurityException("Repository tenant does not match the active transaction tenant");
         return connection;
     }
-
-    private static void rollback(Connection connection, Throwable original) {
-        try {
-            connection.rollback();
-        } catch (SQLException rollbackFailure) {
-            original.addSuppressed(rollbackFailure);
-        }
+    private static void rollback(Connection connection,Throwable original){
+        try{connection.rollback();}catch(SQLException failure){original.addSuppressed(failure);}
     }
 }
