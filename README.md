@@ -6,7 +6,7 @@ It is designed for standalone deployments, modular monoliths and distributed app
 
 ## Status
 
-**Milestone:** M1.29 — Production device transport and certificate lifecycle boundary.  
+**Milestone:** M1.31 — Durable gateway trust registry and signing-key lifecycle.  
 **Implementation status:** M1.28 provides a transaction-bound per-event trust gate. M1.29 adds an optional host-integrated X.509 mutual-TLS adapter: live-connection evidence resolution, PKIX chain validation against deployment trust anchors, client-auth EKU and digital-signature key-usage checks, fail-closed certificate revocation status, certificate public-key fingerprint binding and a mapping SPI to the existing tenant-scoped device/key registry. This is a transport adapter, not a listener, CA, OCSP/CRL client, gateway or controller implementation. Production ingestion remains disabled until those host integrations and automated recovery/concurrency tests are verified.
 
 ## Ownership
@@ -74,7 +74,7 @@ These are architectural capability areas, not a claim that implementation module
 Read AGENTS.md and the architecture documents before adding code. Inspect actual Numou Core and capability contracts before selecting dependencies or build versions. Reuse the shared event envelope, reliability ports, serializer, outbox schema, inbox and relay. Never add a capability-local outbox or relay. Do not invent artifact coordinates, APIs, protocols, device support or test results.
 
 M0 deliberately establishes ownership and contracts before selecting a production build topology or implementing vendor integrations.
-## Device trust boundary
+## M1.31 — Gateway trust boundary\n\nGateway identities are distinct from physical controller devices. Each gateway is registered within a tenant and owns independent public signing-key generations. A gateway-attested VerifiedDeviceSession carries the exact gateway/key generation, which is revalidated and row-locked in the same transaction as the physical device trust check, inbound effect and shared inbox completion. See [M1.31 roadmap](docs/roadmap/M1.31-GATEWAY-TRUST-REGISTRY-AND-SIGNING-KEY-LIFECYCLE.md).\n\n## Device trust boundary
 
 AccessDevice remains the logical device registration and administrative lifecycle. DeviceTrustBinding represents one public-key identity generation for that device. It stores only an opaque external key reference and a public SHA-256 fingerprint; private keys, symmetric secrets, certificate blobs and biometric data stay outside this domain. A TRUSTED binding is necessary but not sufficient to accept an inbound event: a trusted adapter must verify the presented proof and bind it to trusted tenant/device scope. Persistence must make rotation and revocation atomic. No production event ingestion is enabled by this domain contract alone.
 
