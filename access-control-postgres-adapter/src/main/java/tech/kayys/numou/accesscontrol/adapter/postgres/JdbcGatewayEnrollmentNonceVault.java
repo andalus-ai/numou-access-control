@@ -87,13 +87,15 @@ public final class JdbcGatewayEnrollmentNonceVault implements GatewayEnrollmentN
         });
         if (stored == null) return Optional.empty();
         byte[] plaintext = null;
+        byte[] ciphertext = stored.ciphertext();
         try {
-            plaintext = protector.decrypt(tenantId, nonceReference, stored.keyReference(), stored.ciphertext());
+            plaintext = protector.decrypt(tenantId, nonceReference, stored.keyReference(), ciphertext);
             if (plaintext == null || plaintext.length != 32)
                 throw new SecurityException("Protected gateway nonce has an invalid plaintext length");
             return Optional.of(plaintext.clone());
         } finally {
             if (plaintext != null) Arrays.fill(plaintext, (byte) 0);
+            Arrays.fill(ciphertext, (byte) 0);
             stored.destroy();
         }
     }
