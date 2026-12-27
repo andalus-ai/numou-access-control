@@ -14,6 +14,7 @@ CREATE TABLE access_control_gateway_signing_key (
     gateway_id varchar(512) NOT NULL,
     key_id varchar(512) NOT NULL,
     generation bigint NOT NULL CHECK (generation > 0),
+    key_algorithm varchar(32) NOT NULL CHECK (key_algorithm IN ('Ed25519','EC','RSA')),
     fingerprint varchar(71) NOT NULL CHECK (fingerprint ~ '^sha256:[0-9a-f]{64}$'),
     public_key_spki bytea NOT NULL CHECK (octet_length(public_key_spki) BETWEEN 32 AND 8192),
     status varchar(24) NOT NULL CHECK (status IN ('TRUSTED','SUSPENDED','REVOKED')),
