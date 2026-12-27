@@ -16,6 +16,16 @@ class JcaGatewayEnrollmentProofVerifierTest {
   var verifier=new JcaGatewayEnrollmentProofVerifier("Ed25519",vault,clock);var signer=Signature.getInstance("Ed25519");signer.initSign(pair.getPrivate());signer.update(CanonicalGatewayEnrollmentChallenge.encode(challenge,nonce));byte[] proof=signer.sign();
   assertTrue(verifier.verify(challenge,proof));proof[0]^=1;assertFalse(verifier.verify(challenge,proof));
  }
+
+ @Test void rejectsNonceDigestMismatchForAnOtherwiseLiveChallenge() throws Exception {
+  var now=Instant.parse("2026-12-27T11:00:00Z");var pair=KeyPairGenerator.getInstance("Ed25519").generateKeyPair();byte[] spki=pair.getPublic().getEncoded();byte[] nonce=new byte[32];
+  String fingerprint="sha256:"+HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(spki));
+  var challenge=GatewayEnrollmentChallenge.issue(TenantId.of(UUID.randomUUID()),UUID.randomUUID(),"gateway-1","key-1",1,fingerprint,"Ed25519",spki,"operator:1","vault-ref:1","sha256:"+"0".repeat(64),now.minusSeconds(5),now.plusSeconds(60));
+  GatewayEnrollmentNonceVault vault=new GatewayEnrollmentNonceVault(){public String store(TenantId t,byte[] n,Instant e){throw new UnsupportedOperationException();}public Optional<byte[]> resolve(TenantId t,String ref,Instant at){return Optional.of(nonce.clone());}};
+  var verifier=new JcaGatewayEnrollmentProofVerifier("Ed25519",vault,Clock.fixed(now,ZoneOffset.UTC));
+  assertFalse(verifier.verify(challenge,new byte[]{1}));
+ }
+
  @Test void rejectsWrongNonceDigestAndExpiredChallenge() throws Exception {
   var now=Instant.parse("2026-12-27T11:00:00Z");var pair=KeyPairGenerator.getInstance("Ed25519").generateKeyPair();byte[] spki=pair.getPublic().getEncoded();byte[] nonce=new byte[32];String fingerprint="sha256:"+HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(spki));
   var challenge=GatewayEnrollmentChallenge.issue(TenantId.of(UUID.randomUUID()),UUID.randomUUID(),"gateway-1","key-1",1,fingerprint,"Ed25519",spki,"operator:1","vault-ref:1","sha256:"+"0".repeat(64),now.minusSeconds(120),now.minusSeconds(60));
