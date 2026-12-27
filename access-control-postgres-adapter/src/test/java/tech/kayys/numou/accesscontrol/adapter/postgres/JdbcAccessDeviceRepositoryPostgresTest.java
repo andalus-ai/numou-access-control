@@ -492,6 +492,28 @@ class JdbcAccessDeviceRepositoryPostgresTest {
                 unitOfWork.execute(TENANT, () -> challenges.find(TENANT, challenge.id()).orElseThrow().status()));
     }
 
+
+    @Test
+    void concurrentGatewayChallengeConsumptionHasExactlyOneWinner() throws Exception {
+        var challenge = tech.kayys.numou.accesscontrol.domain.GatewayEnrollmentChallenge.issue(
+                TENANT, UUID.randomUUID(), "gateway-consume-race", "signing-1", 1,
+                "sha256:" + "a".repeat(64), "Ed25519", new byte[44],
+                "operator:enroll", "vault-ref:race", "sha256:" + "b".repeat(64),
+                NOW.minusSeconds(5), NOW.plusSeconds(90));
+        var repository = new JdbcGatewayEnrollmentChallengeRepository(unitOfWork);
+        unitOfWork.execute(TENANT, () -> { repository.insert(challenge); return null; });
+        var start = new CountDownLatch(1);
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            var a = executor.submit(() -> { assertTrue(start.await(5, TimeUnit.SECONDS)); return unitOfWork.execute(
+                    TENANT, () -> repository.consumeIfPending(TENANT, challenge.id(), NOW)); });
+            var b = executor.submit(() -> { assertTrue(start.await(5, TimeUnit.SECONDS)); return unitOfWork.execute(
+                    TENANT, () -> repository.consumeIfPending(TENANT, challenge.id(), NOW)); });
+            start.countDown();
+            assertNotEquals(a.get(10, TimeUnit.SECONDS), b.get(10, TimeUnit.SECONDS));
+        } finally { executor.shutdownNow(); }
+    }
+
     private AccessDevice activeDevice() {
         return AccessDevice.draft(AccessDeviceId.generate(), FacilityId.generate(), "North lobby controller",
                 Set.of(DeviceCapability.CONTROLLER, DeviceCapability.DOOR_SENSOR), Set.of()).activate();
