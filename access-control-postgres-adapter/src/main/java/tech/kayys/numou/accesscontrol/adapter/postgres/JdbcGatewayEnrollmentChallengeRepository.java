@@ -1,0 +1,17 @@
+package tech.kayys.numou.accesscontrol.adapter.postgres;
+
+import java.sql.*;import java.time.Instant;import java.util.Optional;import java.util.UUID;
+import tech.kayys.numou.accesscontrol.application.port.GatewayEnrollmentChallengeRepository;import tech.kayys.numou.accesscontrol.domain.*;import tech.kayys.numou.foundation.domain.tenant.TenantId;
+/** Tenant-scoped one-time gateway enrollment challenge persistence. */
+public final class JdbcGatewayEnrollmentChallengeRepository implements GatewayEnrollmentChallengeRepository {
+ private final JdbcAccessControlUnitOfWork uow;public JdbcGatewayEnrollmentChallengeRepository(JdbcAccessControlUnitOfWork uow){this.uow=java.util.Objects.requireNonNull(uow);}
+ @Override public void insert(GatewayEnrollmentChallenge c){var db=uow.currentConnection(c.tenantId());try(var s=db.prepareStatement("""
+ INSERT INTO access_control_gateway_enrollment_challenge(tenant_id,gateway_id,challenge_id,key_id,key_generation,fingerprint,key_algorithm,public_key_spki,operator_reference,nonce_reference,nonce_digest,issued_at,expires_at,status)
+ VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,'PENDING')
+ """)){int i=1;s.setObject(i++,c.tenantId().value());s.setString(i++,c.gatewayId());s.setObject(i++,c.id());s.setString(i++,c.keyId());s.setLong(i++,c.generation());s.setString(i++,c.fingerprint());s.setString(i++,c.keyAlgorithm());s.setBytes(i++,c.subjectPublicKeyInfo());s.setString(i++,c.operatorReference());s.setString(i++,c.nonceReference());s.setString(i++,c.nonceDigest());s.setTimestamp(i++,Timestamp.from(c.issuedAt()));s.setTimestamp(i,Timestamp.from(c.expiresAt()));s.executeUpdate();}catch(SQLException e){throw new IllegalStateException("Failed to insert gateway enrollment challenge",e);}}
+ @Override public Optional<GatewayEnrollmentChallenge> find(TenantId tenant,UUID id){var db=uow.currentConnection(tenant);try(var s=db.prepareStatement("SELECT * FROM access_control_gateway_enrollment_challenge WHERE tenant_id=? AND challenge_id=?")){s.setObject(1,tenant.value());s.setObject(2,id);try(var rows=s.executeQuery()){return rows.next()?Optional.of(map(rows)):Optional.empty();}}catch(SQLException e){throw new IllegalStateException("Failed to load gateway enrollment challenge",e);}}
+ @Override public boolean consumeIfPending(TenantId tenant,UUID id,Instant at){var db=uow.currentConnection(tenant);try(var s=db.prepareStatement("""
+ UPDATE access_control_gateway_enrollment_challenge SET status='CONSUMED',consumed_at=? WHERE tenant_id=? AND challenge_id=? AND status='PENDING' AND issued_at<=? AND expires_at>?
+ """)){var t=Timestamp.from(at);s.setTimestamp(1,t);s.setObject(2,tenant.value());s.setObject(3,id);s.setTimestamp(4,t);s.setTimestamp(5,t);return s.executeUpdate()==1;}catch(SQLException e){throw new IllegalStateException("Failed to consume gateway enrollment challenge",e);}}
+ private static GatewayEnrollmentChallenge map(ResultSet r)throws SQLException{return GatewayEnrollmentChallenge.restore(TenantId.of(r.getObject("tenant_id",UUID.class)),r.getObject("challenge_id",UUID.class),r.getString("gateway_id"),r.getString("key_id"),r.getLong("key_generation"),r.getString("fingerprint"),r.getString("key_algorithm"),r.getBytes("public_key_spki"),r.getString("operator_reference"),r.getString("nonce_reference"),r.getString("nonce_digest"),r.getTimestamp("issued_at").toInstant(),r.getTimestamp("expires_at").toInstant(),GatewayEnrollmentChallengeStatus.valueOf(r.getString("status")));}
+}
