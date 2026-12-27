@@ -178,3 +178,112 @@ A non-trivial PR must state the problem and evidence; owning capability and boun
 - The host vault must tenant-bind opaque references, enforce expiry, return a fresh caller-owned nonce buffer, protect data at rest and clear transient copies. The host key resolver must bind the resolved key to the authenticated enrollment session and registered device.
 - Algorithm choice is per deployed device capability and cryptographic policy. Do not assume Ed25519 or any other algorithm is supported by all readers/controllers.
 - The verifier does not provide certificate-path validation, mTLS/session binding, KMS/HSM custody, revocation propagation or hardware interoperability. Keep production enrollment and inbound ingestion disabled until those controls and end-to-end tests exist.
+
+
+## Authenticated device sessions (M1.23)
+- Build TransportConnectionContext only from the live server-side transport handshake. Never deserialize it from request payloads or trust client-supplied device identity headers.
+- DeviceTransportAuthenticator is a host security boundary: validate certificate chain/trust anchors, EKU/key usage, validity, revocation, tenant/device mapping and session/channel binding before returning AuthenticatedDevicePeer.
+- AuthenticateDeviceSession requires a trusted tenant context, verifies the peer's channel-binding reference equals the current connection's reference, then loads the canonical registration and exact key generation through a tenant-scoped DeviceSessionTrustStateRepository.
+- Require AccessDeviceStatus.ACTIVE and DeviceTrustBinding.isTrustedAt(now), including exact key reference, fingerprint and generation match. Do not rely on cached state without a documented bounded revocation propagation policy.
+- VerifiedDeviceSession is an in-process short-lived assertion, not a bearer token or client DTO. Downstream handlers must validate its expiry and compare its channel-binding reference with the current live connection on every event.
+- If TLS terminates at a gateway, authenticate the gateway-to-service hop and protect the original peer identity assertion against header spoofing, replay and substitution. Strip untrusted identity headers at the edge.
+- This contract does not implement TLS, certificate path validation, OCSP/CRL, device protocol or hardware support. Do not enable production ingestion until a concrete host adapter and replay/order/transactional recovery tests exist.
+
+
+## Authenticated inbound device event gate (M1.24)
+- External controller and sensor ingress must invoke `ProcessAuthenticatedAccessInboundEvent`; do not expose `ProcessAccessInboundEventTransactionally` directly to an untrusted network adapter.
+- Authenticate the live server-side transport and load current tenant-scoped device/key trust state before inbox arrival or claim.
+- Bind `ControllerAccessAcknowledged.controllerDeviceId` or `AccessPointStateObserved.sourceDeviceId` to the authenticated `VerifiedDeviceSession.deviceId`. Payload identity is a comparison target only, never authentication evidence.
+- Re-check the session lifetime and channel-binding reference against the current live connection for every event.
+- Reject tenant/source mismatch, inactive device, non-trusted/expired key and unsupported event before touching inbox state.
+- Preserve the shared Core inbox and the JDBC atomic domain-effect + inbox-completion transaction. No local inbox, lease table or transaction manager.
+- Downstream JDBC handlers still validate authoritative request/access-point relationships, source sequence/watermarks and domain-side replay receipts in the same transaction.
+- Do not add caching without a documented revocation SLA, invalidation path and tests. Keep production ingress disabled until concrete transport, nonce custody, key custody, trusted handler and end-to-end recovery adapters are deployed and verified.
+
+
+## Persistent device registry and session trust resolution (M1.25)
+
+- `AccessDevice` is the canonical physical-device registration; persist it through the application `AccessDeviceRepository` port. Do not create a second device registry in the crypto, transport or integration modules.
+- Persist registrations and resolve them only inside the active `JdbcAccessControlUnitOfWork` tenant transaction. The adapter must call `currentConnection(tenantId)`; never open an independent connection or trust a tenant ID from the device payload.
+- `DeviceTrustBinding` remains the only key-generation trust record. Implement `DeviceSessionTrustStateRepository` by joining the canonical device row to the exact tenant/device/key-generation binding in one query.
+- A missing device, missing generation or cross-tenant lookup must return empty. Preserve DRAFT, SUSPENDED and RETIRED device states and PENDING_VERIFICATION, SUSPENDED and REVOKED key states; never normalize them to ACTIVE/TRUSTED.
+- Keep device status and key status as independent gates. `AuthenticateDeviceSession` requires ACTIVE registration and a key binding that is TRUSTED at the current instant.
+- Apply V4 after V1–V3. RLS must be enabled and forced. Runtime credentials must not be superuser or BYPASSRLS.
+- The V4 foreign key is initially NOT VALID only to preserve legacy trust-binding rows created before registration persistence existed. New/changed rows are still checked. Reconcile legacy orphan bindings before validating the constraint.
+- Do not persist private keys, symmetric secrets, certificate blobs, raw nonce material, biometric templates or bearer session tokens. Keep key custody in host KMS/HSM/certificate systems.
+- Saving a device registration is not operator authorization. Enforce operator/service permissions through Numou Security at the application command boundary.
+- Keep JDBC work on worker threads, never reactive event loops. Add PostgreSQL tests for tenant RLS, exact key generation, missing registration, lifecycle states and FK enforcement.
+
+
+## Atomic device key lifecycle (M1.26)
+
+- Keep `DeviceTrustBinding` as the single source of truth for a device key generation. Do not add a second key registry or session store.
+- Rotation must use the existing enrollment challenge, operator authorization and proof-of-possession verifier. Never trust a fingerprint or operator command as proof of key possession.
+- Verify proof outside the write transaction, then re-check challenge expiry and consume it conditionally inside the transaction.
+- In one `JdbcAccessControlUnitOfWork` transaction, consume the challenge, compare-and-set the old TRUSTED generation to REVOKED, insert the next TRUSTED generation and append immutable lifecycle audit. Any failure must roll back every step.
+- Require the next generation to be exactly current generation + 1. Keep the partial unique index allowing at most one TRUSTED generation per tenant/device. Do not add overlapping trusted keys without an approved overlap policy and changed uniqueness invariant.
+- Use `SELECT ... FOR UPDATE` and conditional expected-status updates; concurrent rotations must have one winner. Do not implement read-then-write transitions without compare-and-set.
+- Suspension, resumption and revocation must be explicit legal domain transitions, authorized by Numou Security, and recorded with actor, reason, previous/resulting generation and status, tenant and event time.
+- Lifecycle audit is append-only, tenant-RLS protected and written in the same transaction as its state change. Corrections are new facts.
+- Resume must not bypass the one-TRUSTED-generation invariant. If another generation is trusted, fail and require a deliberate rotation/reconciliation path.
+- Re-read authoritative device/key state for every authenticated inbound event. Do not add a cache until invalidation and a bounded revocation SLA are implemented and tested.
+- Keep KMS/HSM key custody, certificate validation/revocation, nonce custody and controller transport outside domain persistence. Never store private keys, raw nonces, signatures, certificate blobs, biometric templates or bearer sessions.
+- Apply V5 after V4. Runtime database credentials must be non-superuser and must not have BYPASSRLS. Run JDBC on worker threads, never reactive event loops.
+
+
+## Per-event authenticated device session enforcement (M1.27)
+
+- A successful transport handshake is not a durable authorization grant. Every controller acknowledgement and sensor event must revalidate the exact tenant/device/key-generation state.
+- Use `ExecuteAuthenticatedDeviceEvent` around the complete inbound domain effect. Do not call it as a preflight check and then execute the effect after its transaction returns.
+- The callback must use the caller-owned `JdbcAccessControlUnitOfWork` connection; it must not acquire another connection, commit or roll back.
+- The PostgreSQL `DeviceSessionTrustStateRepository.findForEvent` implementation locks both the canonical device row and exact trust-binding row with `FOR SHARE` until the event transaction commits. A concurrent device/key suspension or revocation must wait; events serialized after the lifecycle commit must fail closed.
+- Verify the session expiry and live TLS channel-binding reference on every event. Re-check device ACTIVE status, exact generation, fingerprint and TRUSTED-at-current-time state inside the transaction.
+- Do not cache positive trust decisions or rely on asynchronous invalidation for correctness. Any future distributed cache is only an acceleration layer and requires a documented revocation SLA, invalidation/reconciliation path and fail-closed behavior when freshness cannot be established.
+- Event receipt/inbox completion, domain mutation and session trust check must remain in the same transaction where the shared reliability integration supports it. Preserve at-least-once delivery and tenant-qualified event receipts.
+- A denied stale session must not mutate domain state, mark the event handled or acknowledge successful processing. Release/retry the inbox claim according to the shared Core lease contract.
+- This gate does not solve offline-controller policy; offline authorization requires bounded credential/session validity and a site-specific fail-safe policy.
+
+
+## Mandatory inbound session gate integration (M1.28)
+
+- The production ingress chain is `ProcessAuthenticatedAccessInboundEvent` -> `ProcessAccessInboundEventTransactionally` -> `AccessInboundEventTransaction` -> `JdbcAccessInboundEventTransaction`.
+- Never route production controller/sensor events through the deprecated reactive `ProcessAccessInboundEvent` path. It does not provide the transaction-bound session trust gate.
+- The authenticated ingress must pass the server-created `VerifiedDeviceSession` and the current live connection's channel-binding reference all the way to the transaction adapter. Never accept either value from an event payload or remote request.
+- `JdbcAccessInboundEventTransaction` must invoke `ExecuteAuthenticatedDeviceEvent` around the complete handler effect and `JdbcInboxCompletionPort.markHandled`. The gate owns the tenant JDBC transaction; do not open a nested transaction.
+- The gate's `findForEvent` must lock the canonical device and exact trust-generation rows until the transaction commits. The event handler must use the same active connection and must not commit, roll back, or open a second connection.
+- If trust validation, handler execution or inbox completion fails, the entire JDBC transaction rolls back and the reactive coordinator releases the inbox lease. A failed or stale session must never mark the event handled.
+- Every event type added to the authenticated transport must expose an authenticated source-device identity and be checked against the verified session before inbox arrival.
+- Keep the compatibility reactive handler deprecated and unavailable to production transport wiring.
+
+
+## TLS device transport boundary (M1.29)
+
+- The optional access-control-transport-tls-adapter is a JDK-only adapter over application ports. Keep TLS framework, gateway, CA, KMS/HSM and vendor/controller SDK dependencies out of domain and application modules.
+- Resolve transport references against the actual live server-side TLS connection. Reject closed, replaced or mismatched connections. Never construct peer certificate evidence, connection identity or channel binding from request headers, query parameters or event payloads.
+- Bind the certificate-chain reference, connection reference and channel-binding reference to the same live connection. The channel binding must be produced by the TLS stack (preferably an exporter) and must be checked again against the current connection at event processing time.
+- Validate the X.509 path against deployment-configured trust anchors, certificate validity, client-auth EKU, digitalSignature key usage and revocation status. REVOKED and UNKNOWN revocation results both fail closed. Do not silently fall back to soft-fail or stale cached revocation state.
+- Resolve the validated leaf certificate to an existing tenant/device/key-generation registration. Its public-key SHA-256 fingerprint must equal the registered DeviceKeyFingerprint. AuthenticateDeviceSession remains responsible for authoritative tenant, device, exact key-generation and current trust-state checks.
+- Do not create a second device registry, certificate lifecycle aggregate or key-generation store. Reuse DeviceTrustBinding and the existing atomic rotate/suspend/resume/revoke use cases. CA issuance and certificate distribution remain deployment/provider responsibilities until a separately approved lifecycle contract exists.
+- A gateway-terminated TLS deployment must authenticate the gateway-to-service hop and convey an authenticated, integrity-protected binding to the original peer connection. Strip untrusted forwarded identity headers. Never treat a gateway header as proof of device identity.
+- Keep ProcessAuthenticatedAccessInboundEvent and the M1.28 transaction-bound per-event trust gate mandatory. A TLS handshake is not a substitute for per-event trust revalidation and inbox/domain atomicity.
+- No offline authorization, certificate soft-fail, listener, controller protocol, or production-ready claim is implied by this adapter. Offline behavior needs a separately approved bounded site policy and reconciliation design.
+
+
+## Trusted gateway transport boundary (M1.30)
+
+- A TLS-terminating gateway is a separate principal. Authenticate its actual service-side mTLS connection and map the peer certificate to an active gateway registration; do not trust X-Forwarded-*, client-certificate headers, arbitrary metadata or a gateway ID supplied by the request.
+- The gateway must sign a versioned, domain-separated attestation binding gateway ID/key ID, audience, tenant, device, exact device key reference/fingerprint/generation, original device connection reference, digest of the original device TLS channel binding, event ID/type, digest of the exact received event bytes, nonce and bounded issued/expiry times.
+- The host must construct TransportConnectionContext from its live server-side connection and exact event bytes. It must resolve the gateway peer and signed assertion from trusted connection/request state, never deserialize the assertion from untrusted forwarding headers.
+- The gateway assertion is verified against an authoritative gateway signing-key registry. Restrict algorithms to approved asymmetric signatures; do not accept shared HMAC secrets as gateway identity proofs.
+- The attestation audience must equal this service's configured audience. The assertion must match the authenticated gateway peer, current service-side channel binding, exact event ID/type/payload digest and maximum lifetime. Reject unknown keys, expired/future assertions and any mismatch.
+- GatewayAttestationReplayGuard must be a durable atomic store keyed by gateway identity and nonce. Permit SAME_ASSERTION only for the exact same signed assertion and event (safe retry through the shared inbox); reject nonce reuse with different content. Expired assertions must not be accepted merely because a replay row was purged.
+- The VerifiedDeviceSession channel binding for gateway deployments is the live gateway-to-service channel binding. The signed assertion separately attests the original device connection and its TLS channel-binding digest. This keeps M1.28's current-connection comparison meaningful without pretending the device's original TLS exporter is the service-side exporter.
+- The existing AuthenticateDeviceSession must still validate tenant, device, exact key generation and current trust state. Every event must still pass the M1.28 row-lock gate in the same transaction as domain effects and shared inbox completion.
+- The gateway's attestation signature is only as trustworthy as the gateway's own device-side authentication. The gateway must verify original controller mTLS/certificate status and device registration before signing. This repository does not implement that gateway runtime.
+- Never accept a forwarded identity header as a fallback if the attestation, gateway mTLS peer, replay guard or event binding is missing. Fail closed.
+
+
+- The gateway transport adapter is optional and separate from direct TLS transport. Its event-bound authenticator requires `TransportConnectionContext` to carry event ID/type and a SHA-256 digest of the exact received event bytes; ingress code must bind those values to the decoded event envelope. Never accept those fields from client-controlled metadata.
+- Keep the gateway assertion signature canonicalizer versioned and domain-separated. Any schema or canonical encoding change requires a new protocol version; do not silently change V1 field order or encoding.
+- The gateway attestation replay guard is a mandatory durable host port. An in-memory/no-op implementation is not production-safe. SAME_ASSERTION is allowed only for exact assertion digest and event ID; different content under the same gateway nonce is a replay.
+- A gateway attestation is not a bearer session. Its expiry must be short and no longer than the authenticated gateway connection. The service-side verified session remains bound to the current gateway-to-service channel binding and must be revalidated on every event by the M1.28 transaction gate.

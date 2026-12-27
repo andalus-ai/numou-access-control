@@ -6,8 +6,8 @@ It is designed for standalone deployments, modular monoliths and distributed app
 
 ## Status
 
-**Milestone:** M1.19 — Trusted device identity and key lifecycle (built on M1.18).  
-**Implementation status:** Adds immutable per-device key-generation trust metadata, opaque external key references, public SHA-256 fingerprints, validity windows and explicit pending/trusted/suspended/revoked states. This is a domain contract only: cryptographic verification, tenant-scoped persistence, atomic rotation, enrollment workflows, runtime wiring and production ingestion remain outstanding. M1.18 depends on Numou Core PR #2201.
+**Milestone:** M1.29 — Production device transport and certificate lifecycle boundary.  
+**Implementation status:** M1.28 provides a transaction-bound per-event trust gate. M1.29 adds an optional host-integrated X.509 mutual-TLS adapter: live-connection evidence resolution, PKIX chain validation against deployment trust anchors, client-auth EKU and digital-signature key-usage checks, fail-closed certificate revocation status, certificate public-key fingerprint binding and a mapping SPI to the existing tenant-scoped device/key registry. This is a transport adapter, not a listener, CA, OCSP/CRL client, gateway or controller implementation. Production ingestion remains disabled until those host integrations and automated recovery/concurrency tests are verified.
 
 ## Ownership
 
@@ -41,6 +41,15 @@ This repository owns physical access decisions. It must not create a second pers
 - [M1.16 — Transactional inbound event processing](docs/roadmap/M1.16-TRANSACTIONAL-INBOUND-EVENT-PROCESSING.md)
 - [M1.18 — Transaction-bound inbound processing](docs/roadmap/M1.18-TRANSACTION-BOUND-INBOUND-PROCESSING.md)
 - [M1.19 — Trusted device identity and key lifecycle](docs/roadmap/M1.19-TRUSTED-DEVICE-IDENTITY-AND-KEY-LIFECYCLE.md)
+- [M1.20 — Device enrollment and proof of possession](docs/roadmap/M1.20-DEVICE-ENROLLMENT-AND-PROOF-OF-POSSESSION.md)
+- [M1.21 — PostgreSQL enrollment persistence](docs/roadmap/M1.21-POSTGRES-ENROLLMENT-PERSISTENCE.md)
+- [M1.22 — Enrollment cryptographic adapters](docs/roadmap/M1.22-ENROLLMENT-CRYPTO-ADAPTERS.md)
+- [M1.23 — Authenticated device sessions](docs/roadmap/M1.23-AUTHENTICATED-DEVICE-SESSIONS.md)
+- [M1.24 — Authenticated inbound event gate](docs/roadmap/M1.24-AUTHENTICATED-INBOUND-DEVICE-EVENT-GATE.md)
+- [M1.25 — Persistent device registry and trust-state resolution](docs/roadmap/M1.25-PERSISTENT-DEVICE-REGISTRY-AND-TRUST-STATE.md)
+- [M1.26 — Atomic device key lifecycle](docs/roadmap/M1.26-ATOMIC-DEVICE-KEY-LIFECYCLE.md)
+- [M1.27 — Device session revocation enforcement](docs/roadmap/M1.27-DEVICE-SESSION-REVOCATION-ENFORCEMENT.md)
+- [M1.28 — Transactional inbound session-gate integration](docs/roadmap/M1.28-TRANSACTIONAL-INBOUND-SESSION-GATE-INTEGRATION.md)
 - [ADR-0001: Physical access control ownership](docs/decisions/ADR-0001-physical-access-control-ownership.md)
 
 ## Core principles
@@ -68,3 +77,26 @@ M0 deliberately establishes ownership and contracts before selecting a productio
 ## Device trust boundary
 
 AccessDevice remains the logical device registration and administrative lifecycle. DeviceTrustBinding represents one public-key identity generation for that device. It stores only an opaque external key reference and a public SHA-256 fingerprint; private keys, symmetric secrets, certificate blobs and biometric data stay outside this domain. A TRUSTED binding is necessary but not sufficient to accept an inbound event: a trusted adapter must verify the presented proof and bind it to trusted tenant/device scope. Persistence must make rotation and revocation atomic. No production event ingestion is enabled by this domain contract alone.
+
+## Authenticated device ingestion
+
+External controller and sensor transports must enter through `ProcessAuthenticatedAccessInboundEvent`, not the lower-level inbox processor. The gate authenticates the live connection, checks current tenant-scoped device/key trust state, binds the event's typed source-device identifier to the authenticated peer, and only then touches the shared inbox. The host still supplies the actual transport authenticator and trusted transactional event handlers; this library does not enable a production listener or claim hardware interoperability.
+
+
+## TLS device transport boundary (M1.29)
+
+The optional access-control-transport-tls-adapter resolves opaque references against the live host TLS connection, validates the X.509 chain and fails closed when certificate revocation status is REVOKED or UNKNOWN. Its identity resolver maps the validated leaf certificate to the existing device/key registration and checks the SHA-256 fingerprint of the public-key encoding. The existing AuthenticateDeviceSession use case remains responsible for authoritative tenant, device, generation and current trust-state checks.
+
+The host must supply the TLS listener integration, live-connection registry, TLS-exporter/channel-binding evidence, CA trust anchors, CRL/OCSP provider and any gateway-to-service authentication. No TLS listener, CA, gateway, controller protocol or production interoperability is implemented by this adapter. Production ingestion remains disabled until these integrations and the M1.28 recovery/concurrency tests are verified.
+
+
+## TLS-terminating gateway integration (M1.30)
+
+The optional `access-control-transport-gateway-adapter` verifies a gateway-signed, event-bound device attestation together with the actual authenticated gateway-to-service mTLS connection. The signature covers the tenant, physical device, exact key generation and fingerprint, audience, original device connection reference, digest of the original device TLS channel binding, event ID/type, digest of the exact event bytes, nonce and bounded lifetime. A durable replay-guard port allows only a byte-identical retry of the same assertion and event; reuse of the nonce for different content is rejected.
+
+The service-side session is bound to the current gateway-to-service TLS channel binding, while the signed assertion attests the original device-side connection. This distinction is required: the device-to-gateway TLS exporter and gateway-to-service TLS exporter are different channel bindings and must never be compared as if they were the same connection.
+
+The host must authenticate the gateway peer using its actual mTLS connection, resolve assertions from trusted ingress state, compute the event digest from the exact received bytes, and provide authoritative gateway signing-key and durable replay-guard implementations. The gateway itself must authenticate the original controller before signing. Forwarded headers are never identity evidence. No gateway runtime, CA, CRL/OCSP client or controller protocol is included; production ingress remains disabled until host integrations and tests are verified.
+
+
+- [M1.30 — Gateway trust and end-to-end connection binding](docs/roadmap/M1.30-GATEWAY-TRUST-AND-END-TO-END-CONNECTION-BINDING.md)

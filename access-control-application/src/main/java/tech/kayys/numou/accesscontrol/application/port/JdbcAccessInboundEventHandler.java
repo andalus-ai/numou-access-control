@@ -1,20 +1,23 @@
 package tech.kayys.numou.accesscontrol.application.port;
 
-import tech.kayys.numou.event.domain.BusinessEvent;
-import tech.kayys.numou.foundation.domain.tenant.TenantId;
+import tech.kayys.numou.accesscontrol.domain.event.AccessPointStateObserved;
+import tech.kayys.numou.accesscontrol.domain.event.ControllerAccessAcknowledged;
 
 import java.sql.Connection;
+import java.sql.SQLException;
 
 /**
- * Host-owned handler for authenticated controller/sensor events.
+ * Synchronous JDBC handler. Implementations must authenticate and validate
+ * the device/source, tenant, access point and referenced actuation request,
+ * then persist the business effect on the supplied connection.
  *
- * <p>The supplied connection belongs to the Access Control unit of work.
- * Implementations must perform all database effects using this connection;
- * they must not commit, roll back, close it, or perform non-transactional
- * external side effects. Authenticate source/device provenance before
- * applying the event and enforce source ordering in the same transaction.
+ * <p>Do not acquire another connection or commit/rollback. The caller
+ * atomically records the domain receipt and marks the shared inbox handled.
  */
-@FunctionalInterface
 public interface JdbcAccessInboundEventHandler {
-    void handle(TenantId tenantId, BusinessEvent event, Connection connection) throws Exception;
+    void handleControllerAcknowledgement(Connection connection,
+            ControllerAccessAcknowledged event) throws SQLException;
+
+    void handleAccessPointObservation(Connection connection,
+            AccessPointStateObserved event) throws SQLException;
 }
