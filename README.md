@@ -103,7 +103,7 @@ The optional `access-control-transport-gateway-adapter` verifies a gateway-signe
 
 The service-side session is bound to the current gateway-to-service TLS channel binding, while the signed assertion attests the original device-side connection. This distinction is required: the device-to-gateway TLS exporter and gateway-to-service TLS exporter are different channel bindings and must never be compared as if they were the same connection.
 
-The host must authenticate the gateway peer using its actual mTLS connection, resolve assertions from trusted ingress state, compute the event digest from the exact received bytes, and provide authoritative gateway signing-key and durable replay-guard implementations. The gateway itself must authenticate the original controller before signing. Forwarded headers are never identity evidence. No gateway runtime, CA, CRL/OCSP client or controller protocol is included; production ingress remains disabled until host integrations and tests are verified.
+The host must authenticate the gateway peer using its actual mTLS connection, resolve assertions from trusted ingress state, compute the event digest from the exact received bytes, and wire the tenant-scoped gateway registry and PostgreSQL replay-guard adapter. The host still supplies operator authorization and the KMS/HSM nonce protector. The gateway itself must authenticate the original controller before signing. Forwarded headers are never identity evidence. No gateway runtime, CA, CRL/OCSP client or controller protocol is included; production ingress remains disabled until host integrations and tests are verified.
 
 
 - [M1.30 — Gateway trust and end-to-end connection binding](docs/roadmap/M1.30-GATEWAY-TRUST-AND-END-TO-END-CONNECTION-BINDING.md)
