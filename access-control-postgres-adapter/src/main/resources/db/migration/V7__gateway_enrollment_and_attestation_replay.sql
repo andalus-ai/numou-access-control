@@ -33,3 +33,38 @@ DO $$ DECLARE t text; BEGIN
   EXECUTE format('CREATE POLICY %I ON %I USING (tenant_id=nullif(current_setting(''app.tenant_id'',true),'''')::uuid) WITH CHECK (tenant_id=nullif(current_setting(''app.tenant_id'',true),'''')::uuid)',t||'_tenant_policy',t);
  END LOOP;
 END $$;
+
+-- Challenge claims are immutable; only the one-time PENDING -> CONSUMED transition is allowed.
+CREATE OR REPLACE FUNCTION access_control_gateway_enrollment_challenge_guard() RETURNS trigger AS $$
+BEGIN
+ IF TG_OP='DELETE' THEN
+  RAISE EXCEPTION 'gateway enrollment challenges cannot be deleted';
+ END IF;
+ IF (NEW.tenant_id,NEW.gateway_id,NEW.challenge_id,NEW.key_id,NEW.key_generation,NEW.fingerprint,
+     NEW.key_algorithm,NEW.public_key_spki,NEW.operator_reference,NEW.nonce_reference,NEW.nonce_digest,
+     NEW.issued_at,NEW.expires_at)
+    IS DISTINCT FROM
+    (OLD.tenant_id,OLD.gateway_id,OLD.challenge_id,OLD.key_id,OLD.key_generation,OLD.fingerprint,
+     OLD.key_algorithm,OLD.public_key_spki,OLD.operator_reference,OLD.nonce_reference,OLD.nonce_digest,
+     OLD.issued_at,OLD.expires_at)
+    OR OLD.status<>'PENDING' OR NEW.status<>'CONSUMED' OR NEW.consumed_at IS NULL
+    OR NEW.consumed_at<NEW.issued_at OR NEW.consumed_at>=NEW.expires_at THEN
+  RAISE EXCEPTION 'gateway enrollment challenge permits only a valid one-time consumption';
+ END IF;
+ RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+CREATE TRIGGER access_control_gateway_enrollment_challenge_guard
+ BEFORE UPDATE OR DELETE ON access_control_gateway_enrollment_challenge
+ FOR EACH ROW EXECUTE FUNCTION access_control_gateway_enrollment_challenge_guard();
+CREATE TRIGGER access_control_gateway_enrollment_challenge_no_truncate
+ BEFORE TRUNCATE ON access_control_gateway_enrollment_challenge
+ FOR EACH STATEMENT EXECUTE FUNCTION access_control_gateway_audit_immutable();
+
+-- Replay claims are append-only. Retention cleanup is an explicitly privileged maintenance task.
+CREATE TRIGGER access_control_gateway_nonce_no_mutation
+ BEFORE UPDATE OR DELETE ON access_control_gateway_attestation_nonce
+ FOR EACH ROW EXECUTE FUNCTION access_control_gateway_audit_immutable();
+CREATE TRIGGER access_control_gateway_nonce_no_truncate
+ BEFORE TRUNCATE ON access_control_gateway_attestation_nonce
+ FOR EACH STATEMENT EXECUTE FUNCTION access_control_gateway_audit_immutable();
