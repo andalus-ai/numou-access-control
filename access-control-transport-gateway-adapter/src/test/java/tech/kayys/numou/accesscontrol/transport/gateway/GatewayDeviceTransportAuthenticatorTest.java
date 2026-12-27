@@ -11,7 +11,8 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import tech.kayys.numou.accesscontrol.application.port.TransportConnectionContext;\nimport tech.kayys.numou.accesscontrol.application.port.GatewayAttestationReplayGuard;
+import tech.kayys.numou.accesscontrol.application.port.TransportConnectionContext;
+import tech.kayys.numou.accesscontrol.application.port.GatewayAttestationReplayGuard;
 import tech.kayys.numou.accesscontrol.domain.AccessDeviceId;
 import tech.kayys.numou.accesscontrol.domain.DeviceKeyFingerprint;
 import tech.kayys.numou.accesscontrol.domain.DeviceKeyReference;
@@ -67,7 +68,7 @@ class GatewayDeviceTransportAuthenticatorTest {
                         "gateway-channel-1", now.minusSeconds(30), now.plusSeconds(60))),
                 ignored -> java.util.Optional.of(new GatewayAttestationEvidence(attestation, signature)),
                 (tenant, gateway, keyId) -> java.util.Optional.of(new tech.kayys.numou.accesscontrol.application.port.GatewayKeyTrustState(tenant, gateway, keyId, 1, "sha256:" + "f".repeat(64), "TRUSTED", pair.getPublic(), now.minusSeconds(10), now.plusSeconds(120))),
-                (gateway, nonce, id, digest, expiry) -> GatewayAttestationReplayGuard.ClaimResult.NEW,
+                (tenant, gateway, nonce, id, digest, expiry) -> GatewayAttestationReplayGuard.ClaimResult.NEW,
                 canonicalizer, "numou-access-control", "Ed25519",
                 Duration.ofSeconds(30), Duration.ofSeconds(2), clock);
         var wrongEvent = new TransportConnectionContext("connection-1", "gateway-cert-1",
