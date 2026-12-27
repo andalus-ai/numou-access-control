@@ -6,7 +6,6 @@ import java.security.cert.PKIXParameters;
 import java.security.cert.TrustAnchor;
 import java.security.cert.X509Certificate;
 import java.time.Clock;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -36,31 +35,31 @@ public final class X509DeviceCertificateValidator {
         }
         try {
             var now = java.util.Date.from(clock.instant());
+            X509Certificate leaf = peerChain.get(0);
             for (X509Certificate certificate : peerChain) {
                 certificate.checkValidity(now);
-                List<String> eku = certificate.getExtendedKeyUsage();
-                if (eku == null || !(eku.contains(CLIENT_AUTH_EKU) || eku.contains("2.5.29.37.0"))) {
-                    throw new SecurityException("Device certificate is not valid for TLS client authentication");
-                }
-                boolean[] usage = certificate.getKeyUsage();
-                if (usage == null || usage.length == 0 || !usage[0]) {
-                    throw new SecurityException("Device certificate lacks digitalSignature key usage");
-                }
-                CertificateRevocationStatus status = revocationChecker.statusOf(certificate);
-                if (status != CertificateRevocationStatus.GOOD) {
+                if (revocationChecker.statusOf(certificate) != CertificateRevocationStatus.GOOD) {
                     throw new SecurityException("Device certificate revocation status is not GOOD");
                 }
             }
+            List<String> eku = leaf.getExtendedKeyUsage();
+            if (eku == null || !(eku.contains(CLIENT_AUTH_EKU) || eku.contains("2.5.29.37.0"))) {
+                throw new SecurityException("Device leaf certificate is not valid for TLS client authentication");
+            }
+            boolean[] usage = leaf.getKeyUsage();
+            if (usage == null || usage.length == 0 || !usage[0]) {
+                throw new SecurityException("Device leaf certificate lacks digitalSignature key usage");
+            }
 
-            List<X509Certificate> pathCertificates = peerChain;
             X509Certificate last = peerChain.get(peerChain.size() - 1);
+            List<X509Certificate> pathCertificates = peerChain;
             if (trustAnchors.stream().anyMatch(anchor -> anchor.getTrustedCert() != null
                     && anchor.getTrustedCert().equals(last))) {
                 pathCertificates = peerChain.subList(0, peerChain.size() - 1);
             }
             if (pathCertificates.isEmpty()) {
                 if (trustAnchors.stream().noneMatch(anchor -> anchor.getTrustedCert() != null
-                        && anchor.getTrustedCert().equals(peerChain.get(0)))) {
+                        && anchor.getTrustedCert().equals(leaf))) {
                     throw new SecurityException("Peer certificate chain does not terminate at a configured trust anchor");
                 }
                 return;
