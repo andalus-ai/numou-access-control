@@ -378,6 +378,56 @@ class JdbcAccessDeviceRepositoryPostgresTest {
         }
     }
 
+
+    @Test
+    void gatewayEnrollmentChallengeIsTenantBoundAndConsumedOnce() {
+        var challenge = tech.kayys.numou.accesscontrol.domain.GatewayEnrollmentChallenge.issue(
+                TENANT, UUID.randomUUID(), "gateway-enroll", "signing-1", 1,
+                "sha256:" + "a".repeat(64), "Ed25519", new byte[44],
+                "operator:enroll", "vault-ref:tenant-nonce", "sha256:" + "b".repeat(64),
+                NOW.minusSeconds(5), NOW.plusSeconds(90));
+        var repository = new JdbcGatewayEnrollmentChallengeRepository(unitOfWork);
+        unitOfWork.execute(TENANT, () -> { repository.insert(challenge); return null; });
+        assertTrue(unitOfWork.execute(TENANT,
+                () -> repository.find(TENANT, challenge.id()).isPresent()));
+        assertTrue(unitOfWork.execute(OTHER,
+                () -> repository.find(OTHER, challenge.id()).isEmpty()));
+        assertTrue(unitOfWork.execute(TENANT,
+                () -> repository.consumeIfPending(TENANT, challenge.id(), NOW)));
+        assertFalse(unitOfWork.execute(TENANT,
+                () -> repository.consumeIfPending(TENANT, challenge.id(), NOW)));
+    }
+
+    @Test
+    void gatewayAttestationReplayGuardIsDurableTenantScopedAndIdempotent() throws Exception {
+        var pair = java.security.KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        byte[] spki = pair.getPublic().getEncoded();
+        String fingerprint = "sha256:" + java.util.HexFormat.of().formatHex(
+                java.security.MessageDigest.getInstance("SHA-256").digest(spki));
+        var registry = new JdbcGatewayKeyRegistry(unitOfWork);
+        unitOfWork.execute(TENANT, () -> {
+            registry.register(TENANT, "gateway-replay", "signing-1", 1, fingerprint,
+                    "Ed25519", spki, NOW.minusSeconds(10), null, "operator:replay", "test enrollment");
+            return null;
+        });
+        var guard = new JdbcGatewayAttestationReplayGuard(unitOfWork, unitOfWork,
+                java.time.Duration.ofMinutes(10));
+        UUID event = UUID.randomUUID();
+        String assertion = "sha256:" + "c".repeat(64);
+        assertEquals(tech.kayys.numou.accesscontrol.application.port.GatewayAttestationReplayGuard.ClaimResult.NEW,
+                guard.claim(TENANT, "gateway-replay", "nonce-very-long-unique-123456789", event,
+                        assertion, NOW.plusSeconds(60)));
+        assertEquals(tech.kayys.numou.accesscontrol.application.port.GatewayAttestationReplayGuard.ClaimResult.SAME_ASSERTION,
+                guard.claim(TENANT, "gateway-replay", "nonce-very-long-unique-123456789", event,
+                        assertion, NOW.plusSeconds(60)));
+        assertEquals(tech.kayys.numou.accesscontrol.application.port.GatewayAttestationReplayGuard.ClaimResult.REPLAY,
+                guard.claim(TENANT, "gateway-replay", "nonce-very-long-unique-123456789", UUID.randomUUID(),
+                        "sha256:" + "d".repeat(64), NOW.plusSeconds(60)));
+        assertEquals(tech.kayys.numou.accesscontrol.application.port.GatewayAttestationReplayGuard.ClaimResult.NEW,
+                guard.claim(OTHER, "gateway-replay", "nonce-very-long-unique-123456789", event,
+                        assertion, NOW.plusSeconds(60)));
+    }
+
     private AccessDevice activeDevice() {
         return AccessDevice.draft(AccessDeviceId.generate(), FacilityId.generate(), "North lobby controller",
                 Set.of(DeviceCapability.CONTROLLER, DeviceCapability.DOOR_SENSOR), Set.of()).activate();
