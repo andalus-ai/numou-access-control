@@ -128,7 +128,13 @@ class ProcessAuthenticatedAccessInboundEventTest {
             public Uni<InboxEntry> findById(UUID id) { return Uni.createFrom().nullItem(); }
         };
         var transaction = (tech.kayys.numou.accesscontrol.application.port.AccessInboundEventTransaction)
-            (tenant, key, token, event) -> transactionInvoked.set(true);
+            (tenant, key, token, event, session, channelBinding) -> {
+                assertEquals(TENANT, session.tenantId());
+                assertEquals(deviceId, session.deviceId());
+                assertEquals(4, session.keyGeneration());
+                assertEquals(CHANNEL, channelBinding);
+                transactionInvoked.set(true);
+            };
         var processor = new ProcessAccessInboundEventTransactionally(inbox, transaction, CLOCK, Duration.ofSeconds(30));
         var useCase = new ProcessAuthenticatedAccessInboundEvent(
             new AuthenticateDeviceSession(authenticator, repository, CLOCK), processor, CLOCK);

@@ -25,9 +25,8 @@ import tech.kayys.numou.accesscontrol.domain.FacilityId;
 import tech.kayys.numou.foundation.domain.tenant.TenantId;
 
 /**
- * PostgreSQL adapter for canonical device registration and the existing key-trust
- * generation table. Every operation requires the caller's tenant-bound JDBC unit
- * of work; this adapter never opens or commits a connection.
+ * PostgreSQL adapter for canonical device registration and key-trust state.
+ * Every operation requires the caller's tenant-bound JDBC unit of work.
  */
 public final class JdbcAccessDeviceRepository
         implements AccessDeviceRepository, DeviceSessionTrustStateRepository {
@@ -89,9 +88,20 @@ public final class JdbcAccessDeviceRepository
     @Override
     public Optional<DeviceSessionTrustState> find(TenantId tenantId, AccessDeviceId deviceId,
                                                     long keyGeneration) {
+        return findState(tenantId, deviceId, keyGeneration, false);
+    }
+
+    @Override
+    public Optional<DeviceSessionTrustState> findForEvent(TenantId tenantId, AccessDeviceId deviceId,
+                                                           long keyGeneration) {
+        return findState(tenantId, deviceId, keyGeneration, true);
+    }
+
+    private Optional<DeviceSessionTrustState> findState(TenantId tenantId, AccessDeviceId deviceId,
+            long keyGeneration, boolean lockForEvent) {
         if (keyGeneration < 1) throw new IllegalArgumentException("Key generation must be positive");
         var connection = unitOfWork.currentConnection(tenantId);
-        try (var statement = connection.prepareStatement("""
+        String sql = """
                 SELECT d.device_id, d.facility_id, d.name, d.capabilities, d.presentation_modes, d.status,
                        b.key_reference, b.key_fingerprint, b.key_generation, b.status AS binding_status,
                        b.valid_from, b.expires_at
@@ -99,7 +109,8 @@ public final class JdbcAccessDeviceRepository
                 JOIN access_control_device_trust_binding b
                   ON b.tenant_id = d.tenant_id AND b.device_id = d.device_id
                 WHERE d.tenant_id = ? AND d.device_id = ? AND b.key_generation = ?
-                """)) {
+                """ + (lockForEvent ? " FOR SHARE OF d, b" : "");
+        try (var statement = connection.prepareStatement(sql)) {
             statement.setObject(1, tenantId.value());
             statement.setObject(2, deviceId.value());
             statement.setLong(3, keyGeneration);
@@ -126,7 +137,8 @@ public final class JdbcAccessDeviceRepository
         String[] capabilityNames = (String[]) rows.getArray("capabilities").getArray();
         String[] modeNames = (String[]) rows.getArray("presentation_modes").getArray();
         Set<DeviceCapability> capabilities = Arrays.stream(capabilityNames)
-                .map(DeviceCapability::valueOf).collect(Collectors.toCollection(() -> EnumSet.noneOf(DeviceCapability.class)));
+                .map(DeviceCapability::valueOf)
+                .collect(Collectors.toCollection(() -> EnumSet.noneOf(DeviceCapability.class)));
         Set<CredentialPresentationMode> modes = Arrays.stream(modeNames)
                 .map(CredentialPresentationMode::valueOf)
                 .collect(Collectors.toCollection(() -> EnumSet.noneOf(CredentialPresentationMode.class)));

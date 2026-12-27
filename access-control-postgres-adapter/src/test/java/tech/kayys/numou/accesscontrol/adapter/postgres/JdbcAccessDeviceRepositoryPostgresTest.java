@@ -9,6 +9,12 @@ import java.sql.Statement;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import tech.kayys.numou.accesscontrol.application.port.VerifiedDeviceSession;
+import tech.kayys.numou.accesscontrol.application.usecase.ExecuteAuthenticatedDeviceEvent;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.postgresql.ds.PGSimpleDataSource;
@@ -205,6 +211,62 @@ class JdbcAccessDeviceRepositoryPostgresTest {
         var afterRollback = unitOfWork.execute(TENANT,
                 () -> lifecycle.find(TENANT, device.id(), 1).orElseThrow());
         assertEquals(DeviceTrustStatus.TRUSTED, afterRollback.status());
+    }
+
+    @Test
+    void eventTrustRowLockSerializesConcurrentKeyRevocation() throws Exception {
+        AccessDevice device = activeDevice();
+        DeviceKeyFingerprint fingerprint = new DeviceKeyFingerprint("sha256:" + String.format("%064x", 1));
+        unitOfWork.execute(TENANT, () -> {
+            devices.save(TENANT, device);
+            bindings.insert(TENANT, trustedBinding(device.id(), 1));
+            return null;
+        });
+
+        var session = new VerifiedDeviceSession(TENANT, device.id(), 1, fingerprint,
+                "session:lock-test", "tls-exporter:lock-test",
+                NOW.minusSeconds(5), NOW.plusSeconds(300));
+        var gate = new ExecuteAuthenticatedDeviceEvent(devices, unitOfWork,
+                java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC));
+        var effectEntered = new CountDownLatch(1);
+        var allowEffectCommit = new CountDownLatch(1);
+        var revocationStarted = new CountDownLatch(1);
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            var eventFuture = executor.submit(() -> gate.execute(session, "tls-exporter:lock-test", () -> {
+                effectEntered.countDown();
+                try {
+                    if (!allowEffectCommit.await(5, TimeUnit.SECONDS))
+                        throw new IllegalStateException("Timed out waiting to release event transaction");
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(interrupted);
+                }
+                return "committed";
+            }));
+            assertTrue(effectEntered.await(5, TimeUnit.SECONDS));
+
+            var lifecycle = new JdbcDeviceTrustLifecycleRepository(unitOfWork);
+            var revokeFuture = executor.submit(() -> {
+                revocationStarted.countDown();
+                return unitOfWork.execute(TENANT, () -> lifecycle.transition(TENANT, device.id(), 1,
+                        DeviceTrustStatus.TRUSTED, DeviceTrustStatus.REVOKED, NOW));
+            });
+            assertTrue(revocationStarted.await(5, TimeUnit.SECONDS));
+            Thread.sleep(200);
+            assertFalse(revokeFuture.isDone(),
+                    "Revocation must wait while the inbound event holds FOR SHARE on the trust row");
+
+            allowEffectCommit.countDown();
+            assertEquals("committed", eventFuture.get(5, TimeUnit.SECONDS));
+            assertTrue(revokeFuture.get(5, TimeUnit.SECONDS));
+
+            assertThrows(SecurityException.class,
+                    () -> gate.execute(session, "tls-exporter:lock-test", () -> "must not run"));
+        } finally {
+            allowEffectCommit.countDown();
+            executor.shutdownNow();
+        }
     }
 
     private AccessDevice activeDevice() {

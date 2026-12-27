@@ -1,6 +1,4 @@
 package tech.kayys.numou.accesscontrol.domain;
 
-/** Administrative lifecycle of one device key generation; not runtime proof of possession. */
-public enum DeviceTrustStatus {
-    PENDING_VERIFICATION, TRUSTED, SUSPENDED, REVOKED
-}
+/** Administrative trust lifecycle; connectivity/health is modelled separately. */
+public enum DeviceTrustStatus { PENDING_ENROLLMENT, ACTIVE, SUSPENDED, REVOKED }
