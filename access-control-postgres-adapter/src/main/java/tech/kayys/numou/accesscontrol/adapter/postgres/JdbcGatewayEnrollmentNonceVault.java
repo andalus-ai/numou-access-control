@@ -64,7 +64,7 @@ public final class JdbcGatewayEnrollmentNonceVault implements GatewayEnrollmentN
         Objects.requireNonNull(tenantId);
         Objects.requireNonNull(nonceReference);
         Objects.requireNonNull(now);
-        StoredEnvelope stored = transaction.execute(tenantId, () -> {
+        StoredEnvelope stored = unitOfWork.execute(tenantId, () -> {
             var connection = unitOfWork.currentConnection(tenantId);
             try (var statement = connection.prepareStatement("""
                     SELECT key_reference, ciphertext
