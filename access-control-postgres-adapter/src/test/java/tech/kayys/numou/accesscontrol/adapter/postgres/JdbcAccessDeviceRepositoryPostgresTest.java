@@ -42,6 +42,9 @@ class JdbcAccessDeviceRepositoryPostgresTest {
     @BeforeEach
     void prepare() throws Exception {
         try (Connection admin = adminConnection(); Statement statement = admin.createStatement()) {
+            statement.execute("DROP TABLE IF EXISTS access_control_gateway_trust_audit CASCADE");
+            statement.execute("DROP TABLE IF EXISTS access_control_gateway_signing_key CASCADE");
+            statement.execute("DROP TABLE IF EXISTS access_control_gateway CASCADE");
             statement.execute("DROP TABLE IF EXISTS access_control_device_trust_lifecycle_audit CASCADE");
             statement.execute("DROP TABLE IF EXISTS access_control_device CASCADE");
             statement.execute("DROP TABLE IF EXISTS access_control_device_enrollment_challenge CASCADE");
@@ -50,9 +53,12 @@ class JdbcAccessDeviceRepositoryPostgresTest {
             applyMigration(statement, "/db/migration/V2__device_enrollment_and_trust_bindings.sql");
             applyMigration(statement, "/db/migration/V4__access_control_device_registry.sql");
             applyMigrationAsScript(statement, "/db/migration/V5__device_key_lifecycle_audit.sql");
+            applyMigrationAsScript(statement, "/db/migration/V6__gateway_trust_registry.sql");
             statement.execute("CREATE ROLE access_app LOGIN PASSWORD 'access_app'");
             statement.execute("GRANT SELECT, INSERT, UPDATE ON access_control_device, access_control_device_trust_binding TO access_app");
             statement.execute("GRANT SELECT, INSERT, UPDATE ON access_control_device_trust_lifecycle_audit TO access_app");
+            statement.execute("GRANT SELECT, INSERT, UPDATE ON access_control_gateway, access_control_gateway_signing_key TO access_app");
+            statement.execute("GRANT SELECT, INSERT ON access_control_gateway_trust_audit TO access_app");
         }
         PGSimpleDataSource dataSource = new PGSimpleDataSource();
         dataSource.setUrl(POSTGRES.getJdbcUrl());
