@@ -68,8 +68,12 @@ public final class GatewayDeviceTransportAuthenticator implements EventBoundDevi
                 new GatewayKeySessionIdentity(a.gatewayId(),a.signingKeyId(),trust.generation())));
     }
     private boolean verify(java.security.PublicKey key,byte[] message,byte[] signatureBytes){
-        try{Signature s=Signature.getInstance(signatureAlgorithm);s.initVerify(key);s.update(message);return s.verify(signatureBytes);}
-        catch(Exception invalid){return false;}
+        try {
+            if (key instanceof java.security.interfaces.RSAKey rsa && rsa.getModulus().bitLength() < 2048) return false;
+            if (key instanceof java.security.interfaces.ECPublicKey ec
+                    && ec.getParams().getCurve().getField().getFieldSize() < 256) return false;
+            Signature s=Signature.getInstance(signatureAlgorithm);s.initVerify(key);s.update(message);return s.verify(signatureBytes);
+        } catch(Exception invalid) { return false; }
     }
     private static String digest(byte[] message,byte[] signature){
         try{MessageDigest md=MessageDigest.getInstance("SHA-256");md.update(message);md.update(signature);return "sha256:"+HexFormat.of().formatHex(md.digest());}
