@@ -428,6 +428,41 @@ class JdbcAccessDeviceRepositoryPostgresTest {
                         assertion, NOW.plusSeconds(60)));
     }
 
+
+    @Test
+    void concurrentIdenticalGatewayAttestationsProduceOneNewClaimAndOneSafeRetry() throws Exception {
+        var pair = java.security.KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        byte[] spki = pair.getPublic().getEncoded();
+        String fingerprint = "sha256:" + java.util.HexFormat.of().formatHex(
+                java.security.MessageDigest.getInstance("SHA-256").digest(spki));
+        var registry = new JdbcGatewayKeyRegistry(unitOfWork);
+        unitOfWork.execute(TENANT, () -> {
+            registry.register(TENANT, "gateway-race", "signing-1", 1, fingerprint,
+                    "Ed25519", spki, NOW.minusSeconds(10), null, "operator:race", "test enrollment");
+            return null;
+        });
+        var guard = new JdbcGatewayAttestationReplayGuard(unitOfWork, unitOfWork,
+                java.time.Duration.ofMinutes(10));
+        var start = new CountDownLatch(1);
+        var executor = Executors.newFixedThreadPool(2);
+        UUID event = UUID.randomUUID();
+        String nonce = "same-random-nonce-12345678901234567890";
+        String digest = "sha256:" + "e".repeat(64);
+        try {
+            var first = executor.submit(() -> { assertTrue(start.await(5, TimeUnit.SECONDS)); return guard.claim(
+                    TENANT, "gateway-race", nonce, event, digest, NOW.plusSeconds(60)); });
+            var second = executor.submit(() -> { assertTrue(start.await(5, TimeUnit.SECONDS)); return guard.claim(
+                    TENANT, "gateway-race", nonce, event, digest, NOW.plusSeconds(60)); });
+            start.countDown();
+            var a = first.get(10, TimeUnit.SECONDS);
+            var b = second.get(10, TimeUnit.SECONDS);
+            assertTrue((a == tech.kayys.numou.accesscontrol.application.port.GatewayAttestationReplayGuard.ClaimResult.NEW
+                    && b == tech.kayys.numou.accesscontrol.application.port.GatewayAttestationReplayGuard.ClaimResult.SAME_ASSERTION)
+                    || (b == tech.kayys.numou.accesscontrol.application.port.GatewayAttestationReplayGuard.ClaimResult.NEW
+                    && a == tech.kayys.numou.accesscontrol.application.port.GatewayAttestationReplayGuard.ClaimResult.SAME_ASSERTION));
+        } finally { executor.shutdownNow(); }
+    }
+
     private AccessDevice activeDevice() {
         return AccessDevice.draft(AccessDeviceId.generate(), FacilityId.generate(), "North lobby controller",
                 Set.of(DeviceCapability.CONTROLLER, DeviceCapability.DOOR_SENSOR), Set.of()).activate();
