@@ -54,12 +54,15 @@ public final class JdbcGatewayKeyRegistry implements GatewayKeyRegistry {
     }
     @Override public void register(TenantId tenantId,String gatewayId,String keyId,long generation,
             String fingerprint,String keyAlgorithm,byte[] spki,Instant validFrom,Instant expiresAt, String actorReference, String reason) {
+        require(gatewayId); require(keyId); require(actorReference); require(reason);
         if(generation<1||spki==null||spki.length<32||spki.length>8192)throw new IllegalArgumentException("Invalid gateway key material");
         try {
             String actual="sha256:"+HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(spki));
             if(!actual.equals(fingerprint)) throw new IllegalArgumentException("Gateway key fingerprint does not match SPKI bytes");
         } catch(java.security.NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
         if(!java.util.Set.of("Ed25519","EC","RSA").contains(keyAlgorithm))throw new IllegalArgumentException("Unsupported public-key algorithm");
+        try { KeyFactory.getInstance(keyAlgorithm).generatePublic(new X509EncodedKeySpec(spki)); }
+        catch(Exception invalid) { throw new IllegalArgumentException("SPKI bytes do not encode the declared public-key algorithm",invalid); }
         var connection=unitOfWork.currentConnection(tenantId);
         try(var gateway=connection.prepareStatement("""
                 INSERT INTO access_control_gateway(tenant_id,gateway_id,display_name,status)
@@ -89,7 +92,7 @@ public final class JdbcGatewayKeyRegistry implements GatewayKeyRegistry {
     }
     @Override public boolean transition(TenantId tenantId,String gatewayId,String keyId,long generation,
             String expectedStatus,String nextStatus,Instant changedAt,String actorReference,String reason) {
-        if(!java.util.Set.of("TRUSTED","SUSPENDED","REVOKED").contains(expectedStatus)
+        require(gatewayId); require(keyId); require(actorReference); require(reason);\n        if(!java.util.Set.of("TRUSTED","SUSPENDED","REVOKED").contains(expectedStatus)
                 ||!java.util.Set.of("TRUSTED","SUSPENDED","REVOKED").contains(nextStatus)
                 ||expectedStatus.equals(nextStatus)
                 ||!(expectedStatus.equals("TRUSTED")&&(nextStatus.equals("SUSPENDED")||nextStatus.equals("REVOKED"))
@@ -108,6 +111,13 @@ public final class JdbcGatewayKeyRegistry implements GatewayKeyRegistry {
                 "REVOKED".equals(nextStatus)?"REVOKED":"SUSPENDED".equals(nextStatus)?"SUSPENDED":"RESUMED",
                 expectedStatus,nextStatus,changedAt,actorReference,reason);
         return true;
+    }
+    private static String require(String value) {
+        java.util.Objects.requireNonNull(value);
+        String normalized=value.trim();
+        if(normalized.isEmpty()||normalized.length()>512||normalized.chars().anyMatch(Character::isISOControl))
+            throw new IllegalArgumentException("Gateway registry values must be bounded non-blank text");
+        return normalized;
     }
     private void appendAudit(TenantId tenantId,String gatewayId,String keyId,long generation,String action,
             String previous,String resulting,Instant at,String actorReference,String reason) {
