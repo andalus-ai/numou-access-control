@@ -35,7 +35,7 @@ class GatewayDeviceTransportAuthenticatorTest {
         var canonicalizer = new GatewayAttestationCanonicalizer();
         byte[] signature = sign(pair, canonicalizer.canonicalBytes(attestation));
         var authenticator = new GatewayDeviceTransportAuthenticator(
-                ignored -> java.util.Optional.of(new AuthenticatedGatewayPeer("gateway-a",
+                ignored -> java.util.Optional.of(new AuthenticatedGatewayPeer("gateway-a", "gateway-session-123",
                         "gateway-channel-1", now.minusSeconds(30), now.plusSeconds(60))),
                 ignored -> java.util.Optional.of(new GatewayAttestationEvidence(attestation, signature)),
                 (tenant, gateway, keyId) -> java.util.Optional.of(new tech.kayys.numou.accesscontrol.application.port.GatewayKeyTrustState(tenant, gateway, keyId, 1, "sha256:" + "f".repeat(64), "TRUSTED", pair.getPublic(), now.minusSeconds(10), now.plusSeconds(120))),
