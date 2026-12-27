@@ -2,11 +2,13 @@ package tech.kayys.numou.accesscontrol.transport.gateway;
 
 import java.time.Instant;
 import java.util.Objects;
+import tech.kayys.numou.foundation.domain.tenant.TenantId;
 
-/** Gateway identity and session reference derived from the actual authenticated service-side mTLS connection. */
-public record AuthenticatedGatewayPeer(String gatewayId, String gatewaySessionReference,
+/** Tenant-bound gateway identity and session derived from the actual authenticated service-side mTLS connection. */
+public record AuthenticatedGatewayPeer(TenantId tenantId, String gatewayId, String gatewaySessionReference,
         String channelBindingReference, Instant authenticatedAt, Instant expiresAt) {
     public AuthenticatedGatewayPeer {
+        Objects.requireNonNull(tenantId);
         Objects.requireNonNull(gatewayId);
         Objects.requireNonNull(gatewaySessionReference);
         Objects.requireNonNull(channelBindingReference);
