@@ -281,3 +281,9 @@ A non-trivial PR must state the problem and evidence; owning capability and boun
 - The existing AuthenticateDeviceSession must still validate tenant, device, exact key generation and current trust state. Every event must still pass the M1.28 row-lock gate in the same transaction as domain effects and shared inbox completion.
 - The gateway's attestation signature is only as trustworthy as the gateway's own device-side authentication. The gateway must verify original controller mTLS/certificate status and device registration before signing. This repository does not implement that gateway runtime.
 - Never accept a forwarded identity header as a fallback if the attestation, gateway mTLS peer, replay guard or event binding is missing. Fail closed.
+
+
+- The gateway transport adapter is optional and separate from direct TLS transport. Its event-bound authenticator requires `TransportConnectionContext` to carry event ID/type and a SHA-256 digest of the exact received event bytes; ingress code must bind those values to the decoded event envelope. Never accept those fields from client-controlled metadata.
+- Keep the gateway assertion signature canonicalizer versioned and domain-separated. Any schema or canonical encoding change requires a new protocol version; do not silently change V1 field order or encoding.
+- The gateway attestation replay guard is a mandatory durable host port. An in-memory/no-op implementation is not production-safe. SAME_ASSERTION is allowed only for exact assertion digest and event ID; different content under the same gateway nonce is a replay.
+- A gateway attestation is not a bearer session. Its expiry must be short and no longer than the authenticated gateway connection. The service-side verified session remains bound to the current gateway-to-service channel binding and must be revalidated on every event by the M1.28 transaction gate.
