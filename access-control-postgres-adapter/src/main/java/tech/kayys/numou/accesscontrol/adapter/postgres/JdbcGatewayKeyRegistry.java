@@ -67,6 +67,14 @@ public final class JdbcGatewayKeyRegistry implements GatewayKeyRegistry {
                 """)) {
             gateway.setObject(1,tenantId.value());gateway.setString(2,gatewayId);gateway.setString(3,gatewayId);gateway.executeUpdate();
         } catch(SQLException e){throw new IllegalStateException("Failed to register gateway principal",e);}
+        try(var lock=connection.prepareStatement("SELECT gateway_id FROM access_control_gateway WHERE tenant_id=? AND gateway_id=? FOR UPDATE")) {
+            lock.setObject(1,tenantId.value()); lock.setString(2,gatewayId);
+            try(var rows=lock.executeQuery()) { if(!rows.next()) throw new IllegalStateException("Gateway registration disappeared"); }
+            try(var latest=connection.prepareStatement("SELECT coalesce(max(generation),0) FROM access_control_gateway_signing_key WHERE tenant_id=? AND gateway_id=?")) {
+                latest.setObject(1,tenantId.value()); latest.setString(2,gatewayId);
+                try(var rows=latest.executeQuery()) { rows.next(); if(rows.getLong(1)+1!=generation) throw new IllegalStateException("Gateway key generation must advance exactly once"); }
+            }
+        } catch(SQLException e) { throw new IllegalStateException("Failed to lock gateway for key enrollment",e); }
         try(var key=connection.prepareStatement("""
                 INSERT INTO access_control_gateway_signing_key
                   (tenant_id,gateway_id,key_id,generation,fingerprint,key_algorithm,public_key_spki,status,valid_from,expires_at)
