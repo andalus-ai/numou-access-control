@@ -359,3 +359,22 @@ Access lifecycle facts are exposed as version-1 Numou BusinessEvent contracts: a
 The shared Numou Event Domain and Reliability capabilities own envelopes, outbox/inbox APIs, idempotency stores, relay/consumer processing and PostgreSQL persistence. Access Control must not duplicate these facilities. The shared InboxStorePort currently accepts a single event key rather than tenant plus event ID, so AccessEventInboxKey composes tenant UUID and event UUID into a stable storage key. Tenant metadata must still be validated independently before processing.
 
 Durable publication and consumption are not implemented by these domain contracts. The future application module must append outbox records in the same transaction as originating access state changes, process inbound facts through the shared leased inbox, and use tenant-scoped idempotency. Delivery remains at-least-once. Late facts are retained for audit, while operational projections must prevent older observations from overwriting newer state.
+
+
+## Verification challenge lifecycle
+
+`VerificationChallenge` is a short-lived, single-use challenge bound to tenant, canonical subject, access attempt and required factor. It retains only a nonce digest and opaque provider challenge reference. Its lifecycle is PENDING to exactly one of COMPLETED, EXPIRED or CANCELLED. Completion requires an assertion reference and a completion instant inside the challenge validity interval.
+
+The application adapter generates the nonce using a cryptographically secure source, stores only its digest, validates provider authenticity/issuer/audience/challenge/nonce and subject-attempt bindings, and atomically consumes the challenge and assertion identifier in one tenant-scoped transaction. A domain transition is not durable replay protection; concurrent consumption requires persistence uniqueness/locking. Provider references and client-supplied status flags are never verification evidence.
+
+
+## Durable challenge consumption and assertion replay protection
+
+Idempotency is scoped to the tenant-wide challenge-consumption operation rather than to an individual challenge. A dedicated receipt keyed by (tenant, idempotency key) binds the key to one challenge and one immutable request fingerprint. Reusing the key for another challenge or a different fingerprint is a conflict. This avoids accepting a duplicate caller key merely because it targets a different challenge row.
+
+
+The application port `VerificationChallengeConsumptionPort` and PostgreSQL adapter persist a tenant-scoped challenge receipt and atomically consume it. A consume request is bound to challenge, attempt, canonical opaque subject reference, factor, nonce digest, assertion ID, idempotency key, request fingerprint and completion instant. The adapter locks the challenge row, verifies every binding and expiry, inserts the assertion receipt under a tenant-scoped unique key, then marks the challenge completed. All writes require the existing tenant-scoped JDBC unit of work and therefore commit or roll back together.
+
+The schema enforces one assertion per tenant/challenge and one use of each assertion ID per tenant. Forced row-level security protects both tables. An identical idempotent retry returns a replay result; reusing the key with a different request fingerprint is a conflict. A duplicate assertion, completed challenge, binding mismatch or expiry is never accepted as verification. The request fingerprint must be computed from canonical verified request fields by the application and must not contain raw secrets.
+
+This adapter is a persistence primitive, not a complete MFA flow. Trusted provider signature/issuer/audience validation, constant-time raw-nonce verification against the stored digest, creation of trusted `VerificationEvidence`, and orchestration of evidence registration with challenge consumption must be composed by the application in the same transaction. Challenge consumption does not grant physical access. PostgreSQL concurrency/recovery integration tests and provider adapters remain required before production enablement.
