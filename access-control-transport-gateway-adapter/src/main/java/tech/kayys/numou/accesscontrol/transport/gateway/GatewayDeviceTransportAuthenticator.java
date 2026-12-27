@@ -10,7 +10,8 @@ import java.util.Optional;
 import tech.kayys.numou.accesscontrol.application.port.AuthenticatedDevicePeer;
 import tech.kayys.numou.accesscontrol.application.port.EventBoundDeviceTransportAuthenticator;
 import tech.kayys.numou.accesscontrol.application.port.GatewayKeySessionIdentity;
-import tech.kayys.numou.accesscontrol.application.port.GatewayKeyTrustState;\nimport tech.kayys.numou.accesscontrol.application.port.GatewayAttestationReplayGuard;
+import tech.kayys.numou.accesscontrol.application.port.GatewayKeyTrustState;
+import tech.kayys.numou.accesscontrol.application.port.GatewayAttestationReplayGuard;
 import tech.kayys.numou.accesscontrol.application.port.TransportConnectionContext;
 
 /** Verifies event-bound gateway assertions and the authenticated live gateway connection. */
