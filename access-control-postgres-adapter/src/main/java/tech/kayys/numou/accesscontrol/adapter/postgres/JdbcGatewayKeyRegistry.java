@@ -61,7 +61,19 @@ public final class JdbcGatewayKeyRegistry implements GatewayKeyRegistry {
             if(!actual.equals(fingerprint)) throw new IllegalArgumentException("Gateway key fingerprint does not match SPKI bytes");
         } catch(java.security.NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
         if(!java.util.Set.of("Ed25519","EC","RSA").contains(keyAlgorithm))throw new IllegalArgumentException("Unsupported public-key algorithm");
-        try { KeyFactory.getInstance(keyAlgorithm).generatePublic(new X509EncodedKeySpec(spki)); }
+        try {
+            PublicKey publicKey=KeyFactory.getInstance(keyAlgorithm).generatePublic(new X509EncodedKeySpec(spki));
+            if ("RSA".equals(keyAlgorithm)
+                    && (!(publicKey instanceof java.security.interfaces.RSAKey rsa) || rsa.getModulus().bitLength()<2048))
+                throw new IllegalArgumentException("Gateway RSA keys must be at least 2048 bits");
+            if ("EC".equals(keyAlgorithm)
+                    && (!(publicKey instanceof java.security.interfaces.ECPublicKey ec)
+                    || ec.getParams().getCurve().getField().getFieldSize()<256))
+                throw new IllegalArgumentException("Gateway EC keys must use a curve with at least 256-bit field size");
+            if ("Ed25519".equals(keyAlgorithm)
+                    && !("EdDSA".equalsIgnoreCase(publicKey.getAlgorithm()) || "Ed25519".equalsIgnoreCase(publicKey.getAlgorithm())))
+                throw new IllegalArgumentException("SPKI bytes are not an Ed25519 public key");
+        } catch(IllegalArgumentException invalid) { throw invalid; }
         catch(Exception invalid) { throw new IllegalArgumentException("SPKI bytes do not encode the declared public-key algorithm",invalid); }
         var connection=unitOfWork.currentConnection(tenantId);
         try(var gateway=connection.prepareStatement("""
