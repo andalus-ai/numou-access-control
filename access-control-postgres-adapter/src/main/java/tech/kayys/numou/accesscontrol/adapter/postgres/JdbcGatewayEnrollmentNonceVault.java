@@ -8,7 +8,6 @@ import java.util.Arrays;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import tech.kayys.numou.accesscontrol.application.port.DeviceEnrollmentTransaction;
 import tech.kayys.numou.accesscontrol.application.port.GatewayEnrollmentNonceProtector;
 import tech.kayys.numou.accesscontrol.application.port.GatewayEnrollmentNonceVault;
 import tech.kayys.numou.foundation.domain.tenant.TenantId;
@@ -16,13 +15,11 @@ import tech.kayys.numou.foundation.domain.tenant.TenantId;
 /** Persists only KMS-protected nonce envelopes; plaintext nonce bytes never enter PostgreSQL. */
 public final class JdbcGatewayEnrollmentNonceVault implements GatewayEnrollmentNonceVault {
     private final JdbcAccessControlUnitOfWork unitOfWork;
-    private final DeviceEnrollmentTransaction transaction;
     private final GatewayEnrollmentNonceProtector protector;
 
     public JdbcGatewayEnrollmentNonceVault(JdbcAccessControlUnitOfWork unitOfWork,
-            DeviceEnrollmentTransaction transaction, GatewayEnrollmentNonceProtector protector) {
+            GatewayEnrollmentNonceProtector protector) {
         this.unitOfWork = Objects.requireNonNull(unitOfWork);
-        this.transaction = Objects.requireNonNull(transaction);
         this.protector = Objects.requireNonNull(protector);
     }
 
@@ -37,7 +34,7 @@ public final class JdbcGatewayEnrollmentNonceVault implements GatewayEnrollmentN
                 protector.encrypt(tenantId, reference, nonce);
         byte[] ciphertext = envelope.ciphertext();
         try {
-            transaction.execute(tenantId, () -> {
+            unitOfWork.execute(tenantId, () -> {
                 var connection = unitOfWork.currentConnection(tenantId);
                 try (var statement = connection.prepareStatement("""
                         INSERT INTO access_control_gateway_enrollment_nonce_vault
