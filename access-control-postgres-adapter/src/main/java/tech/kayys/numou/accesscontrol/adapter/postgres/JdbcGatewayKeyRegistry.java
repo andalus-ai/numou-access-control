@@ -85,7 +85,7 @@ public final class JdbcGatewayKeyRegistry implements GatewayKeyRegistry {
             key.setTimestamp(8,Timestamp.from(validFrom));if(expiresAt==null)key.setNull(9,java.sql.Types.TIMESTAMP_WITH_TIMEZONE);
             else key.setTimestamp(9,Timestamp.from(expiresAt));key.executeUpdate();
         } catch(SQLException e){throw new IllegalStateException("Failed to register gateway signing key",e);}
-        appendAudit(tenantId,gatewayId,keyId,generation,"REGISTERED",null,"TRUSTED",validFrom,actorReference,reason);
+        appendAudit(tenantId,gatewayId,keyId,generation,generation==1?"REGISTERED":"ROTATED",null,"TRUSTED",validFrom,actorReference,reason);
     }
     @Override public boolean transition(TenantId tenantId,String gatewayId,String keyId,long generation,
             String expectedStatus,String nextStatus,Instant changedAt,String actorReference,String reason) {
