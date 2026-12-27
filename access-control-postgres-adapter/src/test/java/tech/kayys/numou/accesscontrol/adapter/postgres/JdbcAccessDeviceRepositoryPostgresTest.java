@@ -410,7 +410,7 @@ class JdbcAccessDeviceRepositoryPostgresTest {
                     "Ed25519", spki, NOW.minusSeconds(10), null, "operator:replay", "test enrollment");
             return null;
         });
-        var guard = new JdbcGatewayAttestationReplayGuard(unitOfWork, unitOfWork,
+        unitOfWork.execute(OTHER, () -> {\n            registry.register(OTHER, "gateway-replay", "signing-1", 1, fingerprint,\n                    "Ed25519", spki, NOW.minusSeconds(10), null, "operator:other", "other tenant enrollment");\n            return null;\n        });\n        var guard = new JdbcGatewayAttestationReplayGuard(unitOfWork, unitOfWork,
                 java.time.Duration.ofMinutes(10));
         UUID event = UUID.randomUUID();
         String assertion = "sha256:" + "c".repeat(64);
