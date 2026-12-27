@@ -1,6 +1,8 @@
 package tech.kayys.numou.accesscontrol.adapter.crypto;
 
-import java.security.KeyFactory;import java.security.MessageDigest;import java.security.Signature;import java.security.spec.X509EncodedKeySpec;\nimport java.security.interfaces.RSAKey;\nimport java.security.interfaces.ECPublicKey;import java.time.Clock;import java.util.Arrays;import java.util.HexFormat;import java.util.Objects;
+import java.security.KeyFactory;import java.security.MessageDigest;import java.security.Signature;import java.security.spec.X509EncodedKeySpec;
+import java.security.interfaces.RSAKey;
+import java.security.interfaces.ECPublicKey;import java.time.Clock;import java.util.Arrays;import java.util.HexFormat;import java.util.Objects;
 import tech.kayys.numou.accesscontrol.application.port.*;import tech.kayys.numou.accesscontrol.domain.GatewayEnrollmentChallenge;
 /** Verifies proof against the exact proposed SPKI bound into the challenge, not a caller-supplied key. */
 public final class JcaGatewayEnrollmentProofVerifier implements GatewayEnrollmentProofVerifier {
