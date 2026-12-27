@@ -38,7 +38,8 @@ END $$;
 CREATE OR REPLACE FUNCTION access_control_gateway_enrollment_challenge_guard() RETURNS trigger AS $$
 BEGIN
  IF TG_OP='DELETE' THEN
-  RAISE EXCEPTION 'gateway enrollment challenges cannot be deleted';
+  IF OLD.expires_at <= clock_timestamp() THEN RETURN OLD; END IF;
+  RAISE EXCEPTION 'unexpired gateway enrollment challenges cannot be deleted';
  END IF;
  IF (NEW.tenant_id,NEW.gateway_id,NEW.challenge_id,NEW.key_id,NEW.key_generation,NEW.fingerprint,
      NEW.key_algorithm,NEW.public_key_spki,NEW.operator_reference,NEW.nonce_reference,NEW.nonce_digest,
@@ -61,10 +62,17 @@ CREATE TRIGGER access_control_gateway_enrollment_challenge_no_truncate
  BEFORE TRUNCATE ON access_control_gateway_enrollment_challenge
  FOR EACH STATEMENT EXECUTE FUNCTION access_control_gateway_audit_immutable();
 
--- Replay claims are append-only. Retention cleanup is an explicitly privileged maintenance task.
+-- Replay claims are immutable; privileged retention cleanup may delete only rows past retain_until.
+CREATE OR REPLACE FUNCTION access_control_gateway_nonce_claim_guard() RETURNS trigger AS $
+BEGIN
+ IF TG_OP='DELETE' AND OLD.retain_until <= clock_timestamp() THEN RETURN OLD; END IF;
+ RAISE EXCEPTION 'gateway replay claims are immutable until retention expires'
+   USING ERRCODE = 'integrity_constraint_violation';
+END;
+$ LANGUAGE plpgsql;
 CREATE TRIGGER access_control_gateway_nonce_no_mutation
  BEFORE UPDATE OR DELETE ON access_control_gateway_attestation_nonce
- FOR EACH ROW EXECUTE FUNCTION access_control_gateway_audit_immutable();
+ FOR EACH ROW EXECUTE FUNCTION access_control_gateway_nonce_claim_guard();
 CREATE TRIGGER access_control_gateway_nonce_no_truncate
  BEFORE TRUNCATE ON access_control_gateway_attestation_nonce
  FOR EACH STATEMENT EXECUTE FUNCTION access_control_gateway_audit_immutable();
