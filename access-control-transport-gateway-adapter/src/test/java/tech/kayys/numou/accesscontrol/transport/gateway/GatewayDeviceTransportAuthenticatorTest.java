@@ -37,7 +37,7 @@ class GatewayDeviceTransportAuthenticatorTest {
                 ignored -> java.util.Optional.of(new AuthenticatedGatewayPeer("gateway-a",
                         "gateway-channel-1", now.minusSeconds(30), now.plusSeconds(60))),
                 ignored -> java.util.Optional.of(new GatewayAttestationEvidence(attestation, signature)),
-                (gateway, keyId) -> java.util.Optional.of(pair.getPublic()),
+                (tenant, gateway, keyId) -> java.util.Optional.of(new tech.kayys.numou.accesscontrol.application.port.GatewayKeyTrustState(tenant, gateway, keyId, 1, "sha256:" + "f".repeat(64), "TRUSTED", pair.getPublic(), now.minusSeconds(10), now.plusSeconds(120))),
                 (gateway, nonce, id, digest, expiry) -> GatewayAttestationReplayGuard.ClaimResult.NEW,
                 canonicalizer, "numou-access-control", "Ed25519",
                 Duration.ofSeconds(30), Duration.ofSeconds(2), clock);
@@ -47,6 +47,9 @@ class GatewayDeviceTransportAuthenticatorTest {
         assertEquals(attestation.deviceId(), peer.deviceId());
         assertEquals(attestation.keyGeneration(), peer.keyGeneration());
         assertEquals("gateway-channel-1", peer.channelBindingReference());
+        assertEquals("gateway-a", peer.gatewayKeyIdentity().gatewayId());
+        assertEquals("signing-key-1", peer.gatewayKeyIdentity().keyId());
+        assertEquals(1, peer.gatewayKeyIdentity().generation());
         assertTrue(peer.expiresAt().isBefore(now.plusSeconds(21)));
     }
 
@@ -63,7 +66,7 @@ class GatewayDeviceTransportAuthenticatorTest {
                 ignored -> java.util.Optional.of(new AuthenticatedGatewayPeer("gateway-a",
                         "gateway-channel-1", now.minusSeconds(30), now.plusSeconds(60))),
                 ignored -> java.util.Optional.of(new GatewayAttestationEvidence(attestation, signature)),
-                (gateway, keyId) -> java.util.Optional.of(pair.getPublic()),
+                (tenant, gateway, keyId) -> java.util.Optional.of(new tech.kayys.numou.accesscontrol.application.port.GatewayKeyTrustState(tenant, gateway, keyId, 1, "sha256:" + "f".repeat(64), "TRUSTED", pair.getPublic(), now.minusSeconds(10), now.plusSeconds(120))),
                 (gateway, nonce, id, digest, expiry) -> GatewayAttestationReplayGuard.ClaimResult.NEW,
                 canonicalizer, "numou-access-control", "Ed25519",
                 Duration.ofSeconds(30), Duration.ofSeconds(2), clock);
@@ -88,7 +91,7 @@ class GatewayDeviceTransportAuthenticatorTest {
                 ignored -> java.util.Optional.of(new AuthenticatedGatewayPeer("gateway-a",
                         "gateway-channel-1", now.minusSeconds(30), now.plusSeconds(60))),
                 ignored -> java.util.Optional.of(new GatewayAttestationEvidence(attestation, signature)),
-                (gateway, keyId) -> java.util.Optional.of(pair.getPublic()),
+                (tenant, gateway, keyId) -> java.util.Optional.of(new tech.kayys.numou.accesscontrol.application.port.GatewayKeyTrustState(tenant, gateway, keyId, 1, "sha256:" + "f".repeat(64), "TRUSTED", pair.getPublic(), now.minusSeconds(10), now.plusSeconds(120))),
                 (gateway, nonce, id, digest, expiry) -> GatewayAttestationReplayGuard.ClaimResult.REPLAY,
                 canonicalizer, "numou-access-control", "Ed25519",
                 Duration.ofSeconds(30), Duration.ofSeconds(2), clock);

@@ -1,10 +1,11 @@
 package tech.kayys.numou.accesscontrol.transport.gateway;
 
-import java.security.PublicKey;
 import java.util.Optional;
+import tech.kayys.numou.accesscontrol.application.port.GatewayKeyTrustState;
+import tech.kayys.numou.foundation.domain.tenant.TenantId;
 
-/** Resolves an active gateway signing key from an authoritative trust registry. */
+/** Resolves a tenant-bound, currently trusted gateway signing-key generation. */
 @FunctionalInterface
 public interface GatewaySigningKeyResolver {
-    Optional<PublicKey> resolve(String gatewayId, String signingKeyId);
+    Optional<GatewayKeyTrustState> resolve(TenantId tenantId, String gatewayId, String signingKeyId);
 }

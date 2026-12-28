@@ -42,6 +42,9 @@ class JdbcAccessDeviceRepositoryPostgresTest {
     @BeforeEach
     void prepare() throws Exception {
         try (Connection admin = adminConnection(); Statement statement = admin.createStatement()) {
+            statement.execute("DROP TABLE IF EXISTS access_control_gateway_trust_audit CASCADE");
+            statement.execute("DROP TABLE IF EXISTS access_control_gateway_signing_key CASCADE");
+            statement.execute("DROP TABLE IF EXISTS access_control_gateway CASCADE");
             statement.execute("DROP TABLE IF EXISTS access_control_device_trust_lifecycle_audit CASCADE");
             statement.execute("DROP TABLE IF EXISTS access_control_device CASCADE");
             statement.execute("DROP TABLE IF EXISTS access_control_device_enrollment_challenge CASCADE");
@@ -50,9 +53,12 @@ class JdbcAccessDeviceRepositoryPostgresTest {
             applyMigration(statement, "/db/migration/V2__device_enrollment_and_trust_bindings.sql");
             applyMigration(statement, "/db/migration/V4__access_control_device_registry.sql");
             applyMigrationAsScript(statement, "/db/migration/V5__device_key_lifecycle_audit.sql");
+            applyMigrationAsScript(statement, "/db/migration/V6__gateway_trust_registry.sql");
             statement.execute("CREATE ROLE access_app LOGIN PASSWORD 'access_app'");
             statement.execute("GRANT SELECT, INSERT, UPDATE ON access_control_device, access_control_device_trust_binding TO access_app");
             statement.execute("GRANT SELECT, INSERT, UPDATE ON access_control_device_trust_lifecycle_audit TO access_app");
+            statement.execute("GRANT SELECT, INSERT, UPDATE ON access_control_gateway, access_control_gateway_signing_key TO access_app");
+            statement.execute("GRANT SELECT, INSERT ON access_control_gateway_trust_audit TO access_app");
         }
         PGSimpleDataSource dataSource = new PGSimpleDataSource();
         dataSource.setUrl(POSTGRES.getJdbcUrl());
@@ -266,6 +272,104 @@ class JdbcAccessDeviceRepositoryPostgresTest {
         } finally {
             allowEffectCommit.countDown();
             executor.shutdownNow();
+        }
+    }
+
+
+    @Test
+    void gatewaySigningKeysAreTenantScopedAndLifecycleAudited() throws Exception {
+        var pair = java.security.KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        byte[] spki = pair.getPublic().getEncoded();
+        String fingerprint = "sha256:" + java.util.HexFormat.of().formatHex(
+                java.security.MessageDigest.getInstance("SHA-256").digest(spki));
+        var registry = new JdbcGatewayKeyRegistry(unitOfWork);
+        unitOfWork.execute(TENANT, () -> {
+            registry.register(TENANT, "gateway-west", "signing-1", 1, fingerprint,
+                    "Ed25519", spki, NOW.minusSeconds(10), null, "operator:17", "initial gateway enrollment");
+            return null;
+        });
+
+        var resolved = unitOfWork.execute(TENANT,
+                () -> registry.findForEvent(TENANT, "gateway-west", "signing-1", 1).orElseThrow());
+        assertTrue(resolved.trustedAt(NOW));
+        assertArrayEquals(pair.getPublic().getEncoded(), resolved.publicKey().getEncoded());
+        assertTrue(unitOfWork.execute(OTHER,
+                () -> registry.findForEvent(OTHER, "gateway-west", "signing-1", 1).isEmpty()));
+
+        unitOfWork.execute(TENANT, () -> {
+            assertTrue(registry.transition(TENANT, "gateway-west", "signing-1", 1,
+                    "TRUSTED", "SUSPENDED", NOW, "operator:18", "gateway maintenance"));
+            assertFalse(registry.transition(TENANT, "gateway-west", "signing-1", 1,
+                    "TRUSTED", "REVOKED", NOW, "operator:18", "stale compare-and-set"));
+            assertFalse(registry.transition(TENANT, "gateway-west", "signing-1", 1,
+                    "REVOKED", "TRUSTED", NOW, "operator:18", "must never resurrect revoked key"));
+            return null;
+        });
+        var suspended = unitOfWork.execute(TENANT,
+                () -> registry.findForEvent(TENANT, "gateway-west", "signing-1", 1).orElseThrow());
+        assertFalse(suspended.trustedAt(NOW));
+    }
+
+    @Test
+    void gatewayKeyFingerprintMustMatchStoredPublicKeyBytes() throws Exception {
+        var pair = java.security.KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        var registry = new JdbcGatewayKeyRegistry(unitOfWork);
+        assertThrows(IllegalArgumentException.class, () -> unitOfWork.execute(TENANT, () -> {
+            registry.register(TENANT, "gateway-bad", "signing-1", 1, "sha256:" + "0".repeat(64),
+                    "Ed25519", pair.getPublic().getEncoded(), NOW, null, "operator:1", "bad fingerprint");
+            return null;
+        }));
+    }
+
+
+    @Test
+    void gatewayKeyRevocationSerializesAgainstInboundEventEffect() throws Exception {
+        AccessDevice device = activeDevice();
+        var pair = java.security.KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        byte[] spki = pair.getPublic().getEncoded();
+        String fingerprint = "sha256:" + java.util.HexFormat.of().formatHex(
+                java.security.MessageDigest.getInstance("SHA-256").digest(spki));
+        var gateways = new JdbcGatewayKeyRegistry(unitOfWork);
+        unitOfWork.execute(TENANT, () -> {
+            devices.save(TENANT, device);
+            bindings.insert(TENANT, trustedBinding(device.id(), 1));
+            gateways.register(TENANT, "gateway-lock", "key-1", 1, fingerprint, "Ed25519",
+                    spki, NOW.minusSeconds(10), null, "operator:1", "integration setup");
+            return null;
+        });
+        var session = new VerifiedDeviceSession(TENANT, device.id(), 1,
+                new DeviceKeyFingerprint("sha256:" + String.format("%064x", 1)),
+                "gateway-session:lock", "tls-exporter:gateway-lock", NOW.minusSeconds(5),
+                NOW.plusSeconds(300), new tech.kayys.numou.accesscontrol.application.port.GatewayKeySessionIdentity(
+                        "gateway-lock", "key-1", 1));
+        var gate = new ExecuteAuthenticatedDeviceEvent(devices, gateways, unitOfWork,
+                java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC));
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            var event = executor.submit(() -> gate.execute(session, "tls-exporter:gateway-lock", () -> {
+                entered.countDown();
+                try {
+                    if (!release.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("Timed out");
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt(); throw new IllegalStateException(e);
+                }
+                return "committed";
+            }));
+            assertTrue(entered.await(5, TimeUnit.SECONDS));
+            var revoke = executor.submit(() -> unitOfWork.execute(TENANT, () ->
+                    gateways.transition(TENANT, "gateway-lock", "key-1", 1,
+                            "TRUSTED", "REVOKED", NOW, "operator:2", "gateway compromised")));
+            Thread.sleep(200);
+            assertFalse(revoke.isDone(), "Gateway revocation must wait for the in-flight event trust lock");
+            release.countDown();
+            assertEquals("committed", event.get(5, TimeUnit.SECONDS));
+            assertTrue(revoke.get(5, TimeUnit.SECONDS));
+            assertThrows(SecurityException.class,
+                    () -> gate.execute(session, "tls-exporter:gateway-lock", () -> "must not run"));
+        } finally {
+            release.countDown(); executor.shutdownNow();
         }
     }
 
